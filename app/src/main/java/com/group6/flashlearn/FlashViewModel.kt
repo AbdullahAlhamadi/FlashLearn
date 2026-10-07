@@ -14,6 +14,7 @@ import com.group6.flashlearn.data.Deck
 import com.group6.flashlearn.data.Rating
 import com.group6.flashlearn.data.SampleData
 import com.group6.flashlearn.data.Scheduler
+import com.group6.flashlearn.data.ThemeMode
 
 /**
  * Holds all app state for the prototype (in memory).
@@ -33,6 +34,7 @@ class FlashViewModel : ViewModel() {
     var quizzesTaken by mutableIntStateOf(0)
         private set
     var reminderOn by mutableStateOf(true)
+    var themeMode by mutableStateOf(ThemeMode.SYSTEM)
 
     val dailyGoal = 20
     private var nextId = 1000L

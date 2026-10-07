@@ -27,6 +27,10 @@ enum class Rating(val label: String) {
     AGAIN("Again"), HARD("Hard"), GOOD("Good"), EASY("Easy")
 }
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark")
+}
+
 /** How much the user studied on a given day (used for charts and streaks). */
 data class DayLog(val reviewed: Int, val correct: Int)
 

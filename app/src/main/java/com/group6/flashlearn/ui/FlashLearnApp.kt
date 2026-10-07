@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import com.group6.flashlearn.ui.screens.DeckScreen
 import com.group6.flashlearn.ui.screens.HomeScreen
 import com.group6.flashlearn.ui.screens.ProfileScreen
 import com.group6.flashlearn.ui.screens.QuizScreen
+import com.group6.flashlearn.ui.screens.SettingsScreen
 import com.group6.flashlearn.ui.screens.StatsScreen
 import com.group6.flashlearn.ui.screens.StudyScreen
 
@@ -36,6 +38,7 @@ private val tabs = listOf(
     Tab("home", "Decks", Icons.Filled.Home),
     Tab("stats", "Progress", Icons.Filled.DateRange),
     Tab("profile", "Achievements", Icons.Filled.Star),
+    Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
 @Composable
@@ -95,6 +98,7 @@ fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
             }
             composable("stats") { StatsScreen(vm) }
             composable("profile") { ProfileScreen(vm) }
+            composable("settings") { SettingsScreen(vm) }
         }
     }
 }

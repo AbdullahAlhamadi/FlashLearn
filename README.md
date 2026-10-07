@@ -19,6 +19,7 @@ An offline flashcard and quiz app for Android, written in Kotlin with Jetpack Co
 | Gamification: XP, levels, daily goal, badges | `ProfileScreen`, `FlashViewModel` |
 | Search across decks and cards | `HomeScreen` |
 | Export/share a deck as text | Share icon on `DeckScreen` |
+| Settings: theme (system/light/dark), daily reminder toggle | `SettingsScreen` |
 
 ## Not done yet (next steps)
 - **Room database:** data is in memory right now (`FlashViewModel`) and resets when the app closes.
