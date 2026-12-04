@@ -1,26 +1,34 @@
 package com.group6.flashlearn
 
+import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.group6.flashlearn.data.Achievement
 import com.group6.flashlearn.data.Card
 import com.group6.flashlearn.data.DayLog
 import com.group6.flashlearn.data.Deck
+import com.group6.flashlearn.data.FlashRepository
 import com.group6.flashlearn.data.Rating
 import com.group6.flashlearn.data.SampleData
 import com.group6.flashlearn.data.Scheduler
 import com.group6.flashlearn.data.ThemeMode
+import com.group6.flashlearn.data.db.UserStateEntity
+import kotlinx.coroutines.launch
 
 /**
- * Holds all app state for the prototype (in memory).
- * Next step: move decks/cards/logs into a Room database so they persist.
+ * Holds all app state for the UI (as observable Compose state) and persists
+ * every change to Room through [FlashRepository], so decks, cards, study
+ * history and settings survive app restarts.
  */
-class FlashViewModel : ViewModel() {
+class FlashViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repo = FlashRepository(application)
 
     val today: Int = (System.currentTimeMillis() / 86_400_000L).toInt()
 
@@ -29,21 +37,75 @@ class FlashViewModel : ViewModel() {
     val logs = mutableStateMapOf<Int, DayLog>()
     val bestScores = mutableStateMapOf<Long, Int>()   // deckId -> best quiz %
 
-    var xp by mutableIntStateOf(540)
+    var xp by mutableIntStateOf(0)
         private set
     var quizzesTaken by mutableIntStateOf(0)
         private set
-    var reminderOn by mutableStateOf(true)
-    var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+
+    private val reminderOnState = mutableStateOf(true)
+    var reminderOn: Boolean
+        get() = reminderOnState.value
+        set(value) {
+            reminderOnState.value = value
+            persistUserState()
+        }
+
+    private val themeModeState = mutableStateOf(ThemeMode.SYSTEM)
+    var themeMode: ThemeMode
+        get() = themeModeState.value
+        set(value) {
+            themeModeState.value = value
+            persistUserState()
+        }
 
     val dailyGoal = 20
     private var nextId = 1000L
     private val palette = listOf(0xFF3B47D6, 0xFF1F8A5B, 0xFFC2412D, 0xFF8A5A00, 0xFF7B3FC4, 0xFF0F7C8C)
 
     init {
-        decks.addAll(SampleData.decks)
-        cards.addAll(SampleData.cards(today))
-        logs.putAll(SampleData.history(today))
+        viewModelScope.launch { loadFromDb() }
+    }
+
+    private suspend fun loadFromDb() {
+        val existingDecks = repo.loadDecks()
+        if (existingDecks.isEmpty()) {
+            // First run: seed with sample data and persist it.
+            decks.addAll(SampleData.decks)
+            cards.addAll(SampleData.cards(today))
+            logs.putAll(SampleData.history(today))
+            xp = 540
+            decks.forEach { repo.saveDeck(it) }
+            cards.forEach { repo.saveCard(it) }
+            logs.forEach { (day, log) -> repo.saveLog(day, log) }
+            nextId = (cards.maxOfOrNull { it.id } ?: nextId) + 1
+            persistUserState()
+        } else {
+            decks.addAll(existingDecks)
+            cards.addAll(repo.loadCards())
+            logs.putAll(repo.loadLogs())
+            bestScores.putAll(repo.loadBestScores())
+            repo.loadUserState()?.let { state ->
+                xp = state.xp
+                quizzesTaken = state.quizzesTaken
+                reminderOnState.value = state.reminderOn
+                themeModeState.value = ThemeMode.entries.firstOrNull { it.name == state.themeMode } ?: ThemeMode.SYSTEM
+                nextId = state.nextId
+            }
+        }
+    }
+
+    private fun persistUserState() {
+        viewModelScope.launch {
+            repo.saveUserState(
+                UserStateEntity(
+                    xp = xp,
+                    quizzesTaken = quizzesTaken,
+                    reminderOn = reminderOn,
+                    themeMode = themeMode.name,
+                    nextId = nextId,
+                )
+            )
+        }
     }
 
     // ---------- Decks & cards ----------
@@ -55,26 +117,38 @@ class FlashViewModel : ViewModel() {
 
     fun addDeck(name: String, description: String): Long {
         val id = nextId++
-        decks.add(Deck(id, name.trim(), description.trim(), palette[decks.size % palette.size]))
+        val deck = Deck(id, name.trim(), description.trim(), palette[decks.size % palette.size])
+        decks.add(deck)
+        viewModelScope.launch { repo.saveDeck(deck) }
+        persistUserState()
         return id
     }
 
     fun deleteDeck(id: Long) {
         cards.removeAll { it.deckId == id }
         decks.removeAll { it.id == id }
+        viewModelScope.launch { repo.deleteDeck(id) }
     }
 
     fun addCard(deckId: Long, front: String, back: String) {
-        cards.add(Card(nextId++, deckId, front.trim(), back.trim(), dueDay = today))
+        val card = Card(nextId++, deckId, front.trim(), back.trim(), dueDay = today)
+        cards.add(card)
+        viewModelScope.launch { repo.saveCard(card) }
+        persistUserState()
     }
 
     fun updateCard(card: Card, front: String, back: String) {
         val i = cards.indexOfFirst { it.id == card.id }
-        if (i >= 0) cards[i] = cards[i].copy(front = front.trim(), back = back.trim())
+        if (i >= 0) {
+            val updated = cards[i].copy(front = front.trim(), back = back.trim())
+            cards[i] = updated
+            viewModelScope.launch { repo.saveCard(updated) }
+        }
     }
 
     fun deleteCard(id: Long) {
         cards.removeAll { it.id == id }
+        viewModelScope.launch { repo.deleteCard(id) }
     }
 
     fun search(query: String): Pair<List<Deck>, List<Card>> {
@@ -101,9 +175,11 @@ class FlashViewModel : ViewModel() {
         val updated = Scheduler.review(card, rating, today)
         val i = cards.indexOfFirst { it.id == card.id }
         if (i >= 0) cards[i] = updated
+        viewModelScope.launch { repo.saveCard(updated) }
         val ok = rating != Rating.AGAIN
         log(1, if (ok) 1 else 0)
         xp += if (ok) 10 else 2
+        persistUserState()
         return updated
     }
 
@@ -112,12 +188,18 @@ class FlashViewModel : ViewModel() {
         xp += correct * 5
         log(total, correct)
         val pct = if (total == 0) 0 else correct * 100 / total
-        if (pct > (bestScores[deckId] ?: -1)) bestScores[deckId] = pct
+        if (pct > (bestScores[deckId] ?: -1)) {
+            bestScores[deckId] = pct
+            viewModelScope.launch { repo.saveBestScore(deckId, pct) }
+        }
+        persistUserState()
     }
 
     private fun log(reviewed: Int, correct: Int) {
         val old = logs[today] ?: DayLog(0, 0)
-        logs[today] = DayLog(old.reviewed + reviewed, old.correct + correct)
+        val updated = DayLog(old.reviewed + reviewed, old.correct + correct)
+        logs[today] = updated
+        viewModelScope.launch { repo.saveLog(today, updated) }
     }
 
     // ---------- Progress & gamification ----------

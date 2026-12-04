@@ -1,8 +1,14 @@
 package com.group6.flashlearn.data
 
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
 /** A study deck, e.g. "Android Basics". */
+@Entity(tableName = "decks")
 data class Deck(
-    val id: Long,
+    @PrimaryKey val id: Long,
     val name: String,
     val description: String,
     val color: Long,
@@ -12,8 +18,18 @@ data class Deck(
  * A flashcard. The scheduling fields (interval, ease, reps, dueDay) are
  * updated by [Scheduler] every time the user rates the card.
  */
+@Entity(
+    tableName = "cards",
+    foreignKeys = [ForeignKey(
+        entity = Deck::class,
+        parentColumns = ["id"],
+        childColumns = ["deckId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("deckId")],
+)
 data class Card(
-    val id: Long,
+    @PrimaryKey val id: Long,
     val deckId: Long,
     val front: String,
     val back: String,
