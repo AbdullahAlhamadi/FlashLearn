@@ -1,40 +1,64 @@
-# FlashLearn (CS 526, Group 6): Prototype
+# FlashLearn (CS 526, Group 6)
 
-An offline flashcard and quiz app for Android, written in Kotlin with Jetpack Compose.
+An offline flashcard and quiz app for Android, written in Kotlin with Jetpack Compose. Everything is stored on the device. It needs no account and no internet connection.
 
 ## Open and run
-1. Unzip, then in Android Studio choose **File → Open** and pick the `FlashLearn` folder.
+1. In Android Studio choose **File → Open** and pick the `FlashLearn` folder.
 2. Let Gradle sync. The first sync downloads Gradle 8.7 and the libraries.
    - If Studio asks for a Gradle JDK, choose **JDK 17** (the bundled JBR is fine).
-3. Choose an emulator (API 24+) or a phone, then press **Run ▶**.
+3. Choose an emulator or phone (Android 7.0 / API 24 or newer), then press **Run ▶**.
+   - Scanning a QR code needs Google Play services, so use an emulator image labelled "Google Play" or a real phone.
 
-## What works in this prototype
-| Feature (from proposal) | Where |
+The first launch fills the app with four sample decks and some study history so the charts have something to show. Delete them whenever you like.
+
+## Features
+| Feature | Where |
 |---|---|
-| Create/edit/delete decks and cards | `HomeScreen`, `DeckScreen` |
-| Study mode: flip card, then rate Again/Hard/Good/Easy | `StudyScreen` |
+| Create, rename, and delete decks; add, edit, and delete cards | `HomeScreen`, `DeckScreen` |
+| Study mode: flip a card, then rate it Again / Hard / Good / Easy | `StudyScreen` |
 | Spaced repetition (simplified SM-2) | `data/Scheduler.kt` |
-| Quiz: multiple choice, true/false, typed answer, 20 s timer, best score | `QuizScreen` |
-| Progress: accuracy chart, 12-week heatmap, retention per deck, streak | `StatsScreen` |
+| Quiz: multiple choice, true/false, and typed answers, with a 20-second timer and best score | `QuizScreen` |
+| Progress: 14-day accuracy chart, 12-week activity heatmap, retention per deck, streak | `StatsScreen` |
 | Gamification: XP, levels, daily goal, badges | `ProfileScreen`, `FlashViewModel` |
 | Search across decks and cards | `HomeScreen` |
-| Export/share a deck as text | Share icon on `DeckScreen` |
-| Settings: theme (system/light/dark), daily reminder toggle | `SettingsScreen` |
+| Share a deck as text, or show it as a QR code | Share and QR icons on `DeckScreen` |
+| Import a deck by scanning its QR code or pasting its text | QR button on `HomeScreen` |
+| Daily study reminder notification at 8:00 PM | `notifications/`, `SettingsScreen` |
+| Light, dark, or follow-system theme | `SettingsScreen` |
+| Saved on the device: decks, cards, review schedule, history, XP, settings | `data/db/` (Room) |
 
-## Not done yet (next steps)
-- **Room database:** data is in memory right now (`FlashViewModel`) and resets when the app closes.
-- **Daily reminder:** the switch is UI only. Use WorkManager plus a notification.
-- **Import deck and QR code:** export works, import doesn't yet.
-- The sample decks and the study history behind the charts are demo data (`data/SampleData.kt`).
+## Tests
+| Command | What it runs |
+|---|---|
+| `./gradlew test` | Unit tests on your computer: spaced-repetition maths, deck share format, local-day calculation, QR encode and scan (including Arabic text) |
+| `./gradlew connectedAndroidTest` | Database tests on an emulator or phone: saving, editing, and deleting decks and cards |
 
 ## Structure
 ```
 app/src/main/java/com/group6/flashlearn/
 ├── MainActivity.kt
-├── FlashViewModel.kt        app state and logic
-├── data/                    Models, Scheduler (SM-2), SampleData
+├── FlashLearnApplication.kt   creates the notification channel
+├── FlashViewModel.kt          app state; loads from and saves to the database
+├── data/
+│   ├── Models.kt              Deck, Card (also Room tables), Rating, ThemeMode
+│   ├── Scheduler.kt           SM-2 spaced repetition
+│   ├── DeckText.kt            text format used for sharing and importing decks
+│   ├── DayClock.kt            "today" in the user's time zone
+│   ├── FlashRepository.kt     the only class that talks to the database
+│   ├── SampleData.kt          first-launch demo content
+│   └── db/                    Room database, tables, and queries
+├── notifications/             daily reminder (WorkManager)
+├── util/                      QR code generation
 └── ui/
-    ├── FlashLearnApp.kt     navigation and bottom bar
-    ├── theme/Theme.kt
-    └── screens/             Home, Deck, Study, Quiz, Stats, Profile
+    ├── FlashLearnApp.kt       navigation and bottom bar
+    ├── theme/Theme.kt         light and dark colours
+    └── screens/               Home, Deck, Study, Quiz, Stats, Profile, Settings
 ```
+
+## Libraries
+Jetpack Compose with Material 3, Navigation Compose, Room, WorkManager, ZXing core (QR generation), Google Play services code scanner (QR scanning).
+
+## Known limits
+- The reminder time is fixed at 8:00 PM.
+- One QR code holds about 50 typical cards. For bigger decks, use Share.
+- The app's buttons and labels are in English only. Card text can be in any language, including Arabic.

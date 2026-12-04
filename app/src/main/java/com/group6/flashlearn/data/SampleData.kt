@@ -2,10 +2,7 @@ package com.group6.flashlearn.data
 
 import java.util.Random
 
-/**
- * Demo content so the prototype has something to show on first launch.
- * In the final version this is replaced by a Room database.
- */
+/** Demo content written to the database on first launch so the app has something to show. */
 object SampleData {
 
     val decks = listOf(

@@ -86,7 +86,7 @@ fun SettingsScreen(vm: FlashViewModel) {
             Panel("About") {
                 Text("FlashLearn", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Version 0.1 · prototype · CS 526 Group 6",
+                    "Version 1.0 · CS 526 Group 6",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
