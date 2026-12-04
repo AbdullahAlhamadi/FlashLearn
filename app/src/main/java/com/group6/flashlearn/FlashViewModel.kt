@@ -19,6 +19,7 @@ import com.group6.flashlearn.data.SampleData
 import com.group6.flashlearn.data.Scheduler
 import com.group6.flashlearn.data.ThemeMode
 import com.group6.flashlearn.data.db.UserStateEntity
+import com.group6.flashlearn.notifications.ReminderScheduler
 import kotlinx.coroutines.launch
 
 /**
@@ -48,6 +49,7 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
         set(value) {
             reminderOnState.value = value
             persistUserState()
+            applyReminderSchedule()
         }
 
     private val themeModeState = mutableStateOf(ThemeMode.SYSTEM)
@@ -92,6 +94,13 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
                 nextId = state.nextId
             }
         }
+        applyReminderSchedule()
+    }
+
+    /** Keeps the WorkManager schedule in sync with [reminderOn] (idempotent across app launches). */
+    private fun applyReminderSchedule() {
+        val context = getApplication<Application>()
+        if (reminderOnState.value) ReminderScheduler.schedule(context) else ReminderScheduler.cancel(context)
     }
 
     private fun persistUserState() {

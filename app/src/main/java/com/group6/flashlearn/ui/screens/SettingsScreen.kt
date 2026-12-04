@@ -1,5 +1,9 @@
 package com.group6.flashlearn.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +34,10 @@ import com.group6.flashlearn.data.ThemeMode
 
 @Composable
 fun SettingsScreen(vm: FlashViewModel) {
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* if denied, the reminder is still scheduled but silently won't show */ }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
@@ -64,7 +72,12 @@ fun SettingsScreen(vm: FlashViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = vm.reminderOn, onCheckedChange = { vm.reminderOn = it })
+                    Switch(checked = vm.reminderOn, onCheckedChange = { checked ->
+                        vm.reminderOn = checked
+                        if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    })
                 }
             }
         }
