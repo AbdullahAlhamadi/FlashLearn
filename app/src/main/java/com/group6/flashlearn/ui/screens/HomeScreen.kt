@@ -1,5 +1,6 @@
 package com.group6.flashlearn.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,15 +30,19 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,9 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.data.Deck
 import com.group6.flashlearn.ui.theme.Amber
@@ -56,6 +64,7 @@ import com.group6.flashlearn.ui.theme.Amber
 fun HomeScreen(vm: FlashViewModel, onOpenDeck: (Long) -> Unit, onStudyAll: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var showNewDeck by remember { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -116,14 +125,22 @@ fun HomeScreen(vm: FlashViewModel, onOpenDeck: (Long) -> Unit, onStudyAll: () ->
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = { showNewDeck = true },
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text("New deck") },
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FloatingActionButton(onClick = { showImport = true }) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Import deck")
+            }
+            ExtendedFloatingActionButton(
+                onClick = { showNewDeck = true },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("New deck") },
+            )
+        }
     }
 
     if (showNewDeck) {
@@ -132,6 +149,17 @@ fun HomeScreen(vm: FlashViewModel, onOpenDeck: (Long) -> Unit, onStudyAll: () ->
             onCreate = { name, desc ->
                 showNewDeck = false
                 onOpenDeck(vm.addDeck(name, desc))
+            },
+        )
+    }
+
+    if (showImport) {
+        ImportDeckDialog(
+            onDismiss = { showImport = false },
+            onImport = { text ->
+                val id = vm.importDeck(text)
+                showImport = false
+                if (id != null) onOpenDeck(id)
             },
         )
     }
@@ -265,6 +293,58 @@ private fun NewDeckDialog(onDismiss: () -> Unit, onCreate: (String, String) -> U
         },
         confirmButton = {
             TextButton(onClick = { onCreate(name, desc) }, enabled = name.isNotBlank()) { Text("Create") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ImportDeckDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
+    val context = LocalContext.current
+    var tab by remember { mutableIntStateOf(0) }
+    var pasted by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import deck") },
+        text = {
+            Column {
+                TabRow(selectedTabIndex = tab) {
+                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Scan QR") })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Paste text") })
+                }
+                Spacer(Modifier.height(12.dp))
+                if (tab == 0) {
+                    Text(
+                        "Scan a deck's QR code (shown via Share → QR code on another device) to import it here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = {
+                        GmsBarcodeScanning.getClient(context).startScan()
+                            .addOnSuccessListener { barcode ->
+                                val value = barcode.rawValue
+                                if (value != null) onImport(value)
+                            }
+                            .addOnFailureListener {
+                                Toast.makeText(context, "Couldn't scan a code", Toast.LENGTH_SHORT).show()
+                            }
+                    }) { Text("Open scanner") }
+                } else {
+                    OutlinedTextField(
+                        pasted,
+                        { pasted = it },
+                        label = { Text("Paste exported deck text") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (tab == 1) {
+                TextButton(onClick = { onImport(pasted) }, enabled = pasted.isNotBlank()) { Text("Import") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

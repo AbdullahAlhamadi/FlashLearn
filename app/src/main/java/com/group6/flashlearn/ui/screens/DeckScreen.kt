@@ -1,6 +1,7 @@
 package com.group6.flashlearn.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,10 +48,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.group6.flashlearn.FlashViewModel
+import com.group6.flashlearn.data.Deck
+import com.group6.flashlearn.util.QrCode
 import com.group6.flashlearn.data.Card as FlashCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +78,8 @@ fun DeckScreen(
     var editing by remember { mutableStateOf<FlashCard?>(null) }
     var adding by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var editingDeck by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -83,6 +90,8 @@ fun DeckScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
                 actions = {
+                    IconButton(onClick = { editingDeck = true }) { Icon(Icons.Filled.Edit, "Edit deck") }
+                    IconButton(onClick = { showQr = true }) { Icon(Icons.Filled.QrCode, "Deck QR code") }
                     IconButton(onClick = {
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -201,6 +210,21 @@ fun DeckScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
+
+    if (editingDeck) {
+        DeckInfoDialog(
+            initial = deck,
+            onDismiss = { editingDeck = false },
+            onSave = { name, desc ->
+                vm.updateDeck(deckId, name, desc)
+                editingDeck = false
+            },
+        )
+    }
+
+    if (showQr) {
+        QrDialog(text = vm.exportText(deckId), onDismiss = { showQr = false })
+    }
 }
 
 @Composable
@@ -211,6 +235,60 @@ fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+@Composable
+private fun DeckInfoDialog(initial: Deck, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by remember { mutableStateOf(initial.name) }
+    var desc by remember { mutableStateOf(initial.description) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit deck") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true)
+                OutlinedTextField(desc, { desc = it }, label = { Text("Description (optional)") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name, desc) }, enabled = name.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun QrDialog(text: String, onDismiss: () -> Unit) {
+    val bitmap = remember(text) {
+        runCatching { QrCode.generate(text) }.getOrNull()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Scan to import") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap.asImageBitmap(),
+                        contentDescription = "Deck QR code",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Scan this with FlashLearn's Import deck option on another device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        "This deck is too large to fit in a single QR code. Use Share instead.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }
 
 @Composable

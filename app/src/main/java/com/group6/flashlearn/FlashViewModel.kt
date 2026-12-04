@@ -139,6 +139,34 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repo.deleteDeck(id) }
     }
 
+    fun updateDeck(id: Long, name: String, description: String) {
+        val i = decks.indexOfFirst { it.id == id }
+        if (i >= 0) {
+            val updated = decks[i].copy(name = name.trim(), description = description.trim())
+            decks[i] = updated
+            viewModelScope.launch { repo.saveDeck(updated) }
+        }
+    }
+
+    /**
+     * Parses text produced by [exportText] (a "FLASHLEARN DECK" header line, the
+     * deck name, then one "front\tback" line per card) into a new deck. Returns
+     * the new deck's id, or null if [text] has no recognizable deck name.
+     */
+    fun importDeck(text: String): Long? {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val body = if (lines.firstOrNull() == "FLASHLEARN DECK") lines.drop(1) else lines
+        val name = body.firstOrNull() ?: return null
+        val id = addDeck(name, "Imported deck")
+        body.drop(1).forEach { line ->
+            val parts = line.split("\t")
+            if (parts.size >= 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                addCard(id, parts[0], parts[1])
+            }
+        }
+        return id
+    }
+
     fun addCard(deckId: Long, front: String, back: String) {
         val card = Card(nextId++, deckId, front.trim(), back.trim(), dueDay = today)
         cards.add(card)
