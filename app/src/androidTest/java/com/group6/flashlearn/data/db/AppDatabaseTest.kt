@@ -46,6 +46,17 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun editingDeck_keepsItsCards() = runBlocking {
+        db.deckDao().upsert(Deck(1, "Old name", "", 0))
+        db.cardDao().upsert(Card(100, 1, "front", "back"))
+
+        db.deckDao().upsert(Deck(1, "New name", "new desc", 0))
+
+        assertEquals("New name", db.deckDao().getAll().single().name)
+        assertEquals(1, db.cardDao().getAll().size)
+    }
+
+    @Test
     fun deletingDeck_alsoRemovesItsCards() = runBlocking {
         db.deckDao().upsert(Deck(1, "Deck", "", 0))
         db.cardDao().upsert(Card(100, 1, "front1", "back1"))

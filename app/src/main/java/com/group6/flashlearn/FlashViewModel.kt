@@ -11,8 +11,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.group6.flashlearn.data.Achievement
 import com.group6.flashlearn.data.Card
+import com.group6.flashlearn.data.DayClock
 import com.group6.flashlearn.data.DayLog
 import com.group6.flashlearn.data.Deck
+import com.group6.flashlearn.data.DeckText
 import com.group6.flashlearn.data.FlashRepository
 import com.group6.flashlearn.data.Rating
 import com.group6.flashlearn.data.SampleData
@@ -31,7 +33,11 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = FlashRepository(application)
 
-    val today: Int = (System.currentTimeMillis() / 86_400_000L).toInt()
+    val today: Int = DayClock.epochDay()
+
+    /** False until Room has been read; the UI isn't shown before then, so nothing can overwrite saved state. */
+    var isLoaded by mutableStateOf(false)
+        private set
 
     val decks = mutableStateListOf<Deck>()
     val cards = mutableStateListOf<Card>()
@@ -72,30 +78,45 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
         val existingDecks = repo.loadDecks()
         if (existingDecks.isEmpty()) {
             // First run: seed with sample data and persist it.
-            decks.addAll(SampleData.decks)
-            cards.addAll(SampleData.cards(today))
-            logs.putAll(SampleData.history(today))
+            val seedDecks = SampleData.decks
+            val seedCards = SampleData.cards(today)
+            val seedLogs = SampleData.history(today)
             xp = 540
-            decks.forEach { repo.saveDeck(it) }
-            cards.forEach { repo.saveCard(it) }
-            logs.forEach { (day, log) -> repo.saveLog(day, log) }
-            nextId = (cards.maxOfOrNull { it.id } ?: nextId) + 1
-            persistUserState()
+            nextId = maxOf(nextId, maxId(seedDecks, seedCards) + 1)
+            repo.seed(seedDecks, seedCards, seedLogs, currentUserState())
+            decks.addAll(seedDecks)
+            cards.addAll(seedCards)
+            logs.putAll(seedLogs)
         } else {
+            val existingCards = repo.loadCards()
             decks.addAll(existingDecks)
-            cards.addAll(repo.loadCards())
+            cards.addAll(existingCards)
             logs.putAll(repo.loadLogs())
             bestScores.putAll(repo.loadBestScores())
-            repo.loadUserState()?.let { state ->
+            val state = repo.loadUserState()
+            if (state != null) {
                 xp = state.xp
                 quizzesTaken = state.quizzesTaken
                 reminderOnState.value = state.reminderOn
                 themeModeState.value = ThemeMode.entries.firstOrNull { it.name == state.themeMode } ?: ThemeMode.SYSTEM
-                nextId = state.nextId
             }
+            // Never hand out an id that's already in use, even if the saved counter is missing or stale.
+            nextId = maxOf(state?.nextId ?: 0L, maxId(existingDecks, existingCards) + 1)
         }
         applyReminderSchedule()
+        isLoaded = true
     }
+
+    private fun maxId(decks: List<Deck>, cards: List<Card>): Long =
+        maxOf(decks.maxOfOrNull { it.id } ?: 0L, cards.maxOfOrNull { it.id } ?: 0L)
+
+    private fun currentUserState() = UserStateEntity(
+        xp = xp,
+        quizzesTaken = quizzesTaken,
+        reminderOn = reminderOnState.value,
+        themeMode = themeModeState.value.name,
+        nextId = nextId,
+    )
 
     /** Keeps the WorkManager schedule in sync with [reminderOn] (idempotent across app launches). */
     private fun applyReminderSchedule() {
@@ -104,17 +125,8 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun persistUserState() {
-        viewModelScope.launch {
-            repo.saveUserState(
-                UserStateEntity(
-                    xp = xp,
-                    quizzesTaken = quizzesTaken,
-                    reminderOn = reminderOn,
-                    themeMode = themeMode.name,
-                    nextId = nextId,
-                )
-            )
-        }
+        val state = currentUserState()
+        viewModelScope.launch { repo.saveUserState(state) }
     }
 
     // ---------- Decks & cards ----------
@@ -136,6 +148,7 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteDeck(id: Long) {
         cards.removeAll { it.deckId == id }
         decks.removeAll { it.id == id }
+        bestScores.remove(id)
         viewModelScope.launch { repo.deleteDeck(id) }
     }
 
@@ -148,22 +161,11 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Parses text produced by [exportText] (a "FLASHLEARN DECK" header line, the
-     * deck name, then one "front\tback" line per card) into a new deck. Returns
-     * the new deck's id, or null if [text] has no recognizable deck name.
-     */
+    /** Creates a deck from [DeckText] (pasted or scanned). Returns its id, or null if the text isn't a FlashLearn deck. */
     fun importDeck(text: String): Long? {
-        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val body = if (lines.firstOrNull() == "FLASHLEARN DECK") lines.drop(1) else lines
-        val name = body.firstOrNull() ?: return null
-        val id = addDeck(name, "Imported deck")
-        body.drop(1).forEach { line ->
-            val parts = line.split("\t")
-            if (parts.size >= 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                addCard(id, parts[0], parts[1])
-            }
-        }
+        val parsed = DeckText.parse(text) ?: return null
+        val id = addDeck(parsed.name, "Imported deck")
+        parsed.cards.forEach { (front, back) -> addCard(id, front, back) }
         return id
     }
 
@@ -198,11 +200,7 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
     /** Plain-text export that can be shared with classmates. */
     fun exportText(deckId: Long): String {
         val deck = deck(deckId) ?: return ""
-        return buildString {
-            appendLine("FLASHLEARN DECK")
-            appendLine(deck.name)
-            cardsOf(deckId).forEach { appendLine("${it.front}\t${it.back}") }
-        }
+        return DeckText.format(deck, cardsOf(deckId))
     }
 
     // ---------- Studying ----------

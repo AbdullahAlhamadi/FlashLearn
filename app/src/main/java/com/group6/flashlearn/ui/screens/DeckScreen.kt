@@ -1,6 +1,7 @@
 package com.group6.flashlearn.ui.screens
 
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.data.Deck
 import com.group6.flashlearn.util.QrCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.group6.flashlearn.data.Card as FlashCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -201,10 +206,11 @@ fun DeckScreen(
             title = { Text("Delete \"${deck.name}\"?") },
             text = { Text("This removes the deck and all ${cards.size} cards. This can't be undone.") },
             confirmButton = {
+                // No onBack() here: once the deck is gone, the null check at the
+                // top navigates back. Calling both pops Home off the stack too.
                 TextButton(onClick = {
                     confirmDelete = false
                     vm.deleteDeck(deckId)
-                    onBack()
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
@@ -259,15 +265,18 @@ private fun DeckInfoDialog(initial: Deck, onDismiss: () -> Unit, onSave: (String
 
 @Composable
 private fun QrDialog(text: String, onDismiss: () -> Unit) {
-    val bitmap = remember(text) {
-        runCatching { QrCode.generate(text) }.getOrNull()
+    val result by produceState<Result<Bitmap>?>(initialValue = null, text) {
+        value = withContext(Dispatchers.Default) { runCatching { QrCode.generate(text) } }
     }
+    val bitmap = result?.getOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Scan to import") },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (bitmap != null) {
+                if (result == null) {
+                    CircularProgressIndicator()
+                } else if (bitmap != null) {
                     Image(
                         bitmap.asImageBitmap(),
                         contentDescription = "Deck QR code",

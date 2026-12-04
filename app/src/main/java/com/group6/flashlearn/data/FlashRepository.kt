@@ -1,6 +1,7 @@
 package com.group6.flashlearn.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.group6.flashlearn.data.db.AppDatabase
 import com.group6.flashlearn.data.db.BestScoreEntity
 import com.group6.flashlearn.data.db.DayLogEntity
@@ -18,13 +19,26 @@ class FlashRepository(context: Context) {
         db.bestScoreDao().getAll().associate { it.deckId to it.pct }
     suspend fun loadUserState(): UserStateEntity? = db.userStateDao().get()
 
+    /** Writes the first-run sample data in a single transaction. */
+    suspend fun seed(decks: List<Deck>, cards: List<Card>, logs: Map<Int, DayLog>, state: UserStateEntity) {
+        db.withTransaction {
+            db.deckDao().upsertAll(decks)
+            db.cardDao().upsertAll(cards)
+            db.dayLogDao().upsertAll(logs.map { (day, log) -> DayLogEntity(day, log.reviewed, log.correct) })
+            db.userStateDao().upsert(state)
+        }
+    }
+
     suspend fun saveDeck(deck: Deck) = db.deckDao().upsert(deck)
     suspend fun saveCard(card: Card) = db.cardDao().upsert(card)
     suspend fun deleteCard(id: Long) = db.cardDao().deleteById(id)
 
     suspend fun deleteDeck(id: Long) {
-        db.cardDao().deleteByDeck(id)
-        db.deckDao().deleteById(id)
+        db.withTransaction {
+            db.cardDao().deleteByDeck(id)
+            db.bestScoreDao().deleteByDeck(id)
+            db.deckDao().deleteById(id)
+        }
     }
 
     suspend fun saveLog(day: Int, log: DayLog) =

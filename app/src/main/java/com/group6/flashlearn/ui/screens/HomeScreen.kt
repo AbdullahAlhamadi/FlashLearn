@@ -154,12 +154,17 @@ fun HomeScreen(vm: FlashViewModel, onOpenDeck: (Long) -> Unit, onStudyAll: () ->
     }
 
     if (showImport) {
+        val context = LocalContext.current
         ImportDeckDialog(
             onDismiss = { showImport = false },
             onImport = { text ->
                 val id = vm.importDeck(text)
-                showImport = false
-                if (id != null) onOpenDeck(id)
+                if (id != null) {
+                    showImport = false
+                    onOpenDeck(id)
+                } else {
+                    Toast.makeText(context, "That isn't a FlashLearn deck", Toast.LENGTH_SHORT).show()
+                }
             },
         )
     }
