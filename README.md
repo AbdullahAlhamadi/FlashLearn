@@ -4,14 +4,14 @@ An offline flashcard and quiz app for Android, written in Kotlin with Jetpack Co
 
 ## Team
 
-| Name | Student ID | GitHub |
-|---|---|---|
-| Abdullah Abdulaziz Alhamadi | 2240003012 | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
+| Name | Student ID |
+|---|---|
+| Abdullah Abdulaziz Alhamadi | 2240003012 |
+| | |
+| | |
+| | |
+| | |
+| | |
 
 ## Open and run
 1. In Android Studio choose **File → Open** and pick the `FlashLearn` folder.
