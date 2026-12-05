@@ -22,6 +22,7 @@ import com.group6.flashlearn.data.Scheduler
 import com.group6.flashlearn.data.ThemeMode
 import com.group6.flashlearn.data.db.UserStateEntity
 import com.group6.flashlearn.notifications.ReminderScheduler
+import com.group6.flashlearn.settings.AppPrefs
 import kotlinx.coroutines.launch
 
 /**
@@ -66,7 +67,40 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
             persistUserState()
         }
 
-    val dailyGoal = 20
+    // Small preferences (not study data) live in SharedPreferences, see AppPrefs.
+    private val prefs = AppPrefs(application)
+
+    private val dailyGoalState = mutableIntStateOf(prefs.dailyGoal)
+    var dailyGoal: Int
+        get() = dailyGoalState.intValue
+        set(value) {
+            dailyGoalState.intValue = value
+            prefs.dailyGoal = value
+        }
+
+    private val timedQuizzesState = mutableStateOf(prefs.timedQuizzes)
+    var timedQuizzes: Boolean
+        get() = timedQuizzesState.value
+        set(value) {
+            timedQuizzesState.value = value
+            prefs.timedQuizzes = value
+        }
+
+    var reminderHour by mutableIntStateOf(prefs.reminderHour)
+        private set
+    var reminderMinute by mutableIntStateOf(prefs.reminderMinute)
+        private set
+
+    fun setReminderTime(hour: Int, minute: Int) {
+        reminderHour = hour
+        reminderMinute = minute
+        prefs.reminderHour = hour
+        prefs.reminderMinute = minute
+        if (reminderOnState.value) {
+            ReminderScheduler.schedule(getApplication(), hour, minute, replace = true)
+        }
+    }
+
     private var nextId = 1000L
     private val palette = listOf(0xFF3B47D6, 0xFF1F8A5B, 0xFFC2412D, 0xFF8A5A00, 0xFF7B3FC4, 0xFF0F7C8C)
 
@@ -121,7 +155,8 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
     /** Keeps the WorkManager schedule in sync with [reminderOn] (idempotent across app launches). */
     private fun applyReminderSchedule() {
         val context = getApplication<Application>()
-        if (reminderOnState.value) ReminderScheduler.schedule(context) else ReminderScheduler.cancel(context)
+        if (reminderOnState.value) ReminderScheduler.schedule(context, reminderHour, reminderMinute)
+        else ReminderScheduler.cancel(context)
     }
 
     private fun persistUserState() {
@@ -189,6 +224,18 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
         cards.removeAll { it.id == id }
         viewModelScope.launch { repo.deleteCard(id) }
     }
+
+    /** Puts deleted cards back exactly as they were, review schedule included (used by Undo). */
+    fun restoreCards(restored: List<Card>) {
+        val existing = cards.map { it.id }.toSet()
+        val missing = restored.filter { it.id !in existing && deck(it.deckId) != null }
+        cards.addAll(missing)
+        missing.forEach { card -> viewModelScope.launch { repo.saveCard(card) } }
+    }
+
+    /** The next day after today on which any card (in [deckId], or any deck) becomes due, or null. */
+    fun nextDueDay(deckId: Long? = null): Int? =
+        cards.filter { (deckId == null || it.deckId == deckId) && it.dueDay > today }.minOfOrNull { it.dueDay }
 
     fun search(query: String): Pair<List<Deck>, List<Card>> {
         val q = query.trim()
@@ -270,15 +317,17 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
     fun achievements(): List<Achievement> {
         val streak = streak()
         val total = totalReviewed()
+        val best = bestScores.values.maxOrNull() ?: 0
         return listOf(
-            Achievement("First Steps", "Review your first card", total > 0),
-            Achievement("On Fire", "Reach a 7-day streak", streak >= 7),
-            Achievement("Unstoppable", "Reach a 30-day streak", streak >= 30),
-            Achievement("Goal Getter", "Hit today's daily goal", reviewedToday() >= dailyGoal),
-            Achievement("Quiz Whiz", "Score 100% on a quiz", bestScores.values.any { it == 100 }),
-            Achievement("Deck Builder", "Own 5 or more decks", decks.size >= 5),
-            Achievement("Centurion", "Review 1,000 cards", total >= 1000),
-            Achievement("Scholar", "Reach level 5", level >= 5),
+            Achievement("First Steps", "Review your first card", total > 0, "${minOf(total, 1)} / 1 cards"),
+            Achievement("On Fire", "Reach a 7-day streak", streak >= 7, "${minOf(streak, 7)} / 7 days"),
+            Achievement("Unstoppable", "Reach a 30-day streak", streak >= 30, "${minOf(streak, 30)} / 30 days"),
+            Achievement("Goal Getter", "Hit today's daily goal", reviewedToday() >= dailyGoal,
+                "${minOf(reviewedToday(), dailyGoal)} / $dailyGoal cards"),
+            Achievement("Quiz Whiz", "Score 100% on a quiz", best == 100, "Best $best%"),
+            Achievement("Deck Builder", "Own 5 or more decks", decks.size >= 5, "${minOf(decks.size, 5)} / 5 decks"),
+            Achievement("Centurion", "Review 1,000 cards", total >= 1000, "${minOf(total, 1000)} / 1,000 cards"),
+            Achievement("Scholar", "Reach level 5", level >= 5, "Level ${minOf(level, 5)} / 5"),
         )
     }
 

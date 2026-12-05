@@ -1,10 +1,5 @@
 package com.group6.flashlearn.ui.screens
 
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,49 +13,49 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import androidx.compose.ui.text.withStyle
 import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.data.Deck
-import com.group6.flashlearn.ui.theme.Amber
+import com.group6.flashlearn.ui.components.DeckRow
+import com.group6.flashlearn.ui.components.EmptyState
+import com.group6.flashlearn.ui.components.FLButton
+import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.FLLinearProgress
+import com.group6.flashlearn.ui.components.SearchField
+import com.group6.flashlearn.ui.components.SectionHeader
+import com.group6.flashlearn.ui.components.StatusChip
+import com.group6.flashlearn.ui.theme.FlashTheme
+import com.group6.flashlearn.ui.theme.Spacing
 
 @Composable
 fun HomeScreen(vm: FlashViewModel, onOpenDeck: (Long) -> Unit, onStudyAll: () -> Unit) {
@@ -68,87 +63,47 @@ fun HomeScreen(vm: FlashViewModel, onOpenDeck: (Long) -> Unit, onStudyAll: () ->
     var showNewDeck by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                Column {
-                    Text("FlashLearn", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("Ready for today's review?", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            item { TodayCard(vm, onStudyAll) }
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search decks and cards") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                )
-            }
-
-            if (query.isBlank()) {
-                item { SectionTitle("Your decks") }
-                items(vm.decks, key = { it.id }) { deck -> DeckRow(vm, deck) { onOpenDeck(deck.id) } }
-            } else {
-                val (decks, cards) = vm.search(query)
-                if (decks.isEmpty() && cards.isEmpty()) {
-                    item { Text("No matches for \"$query\"", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                if (decks.isNotEmpty()) item { SectionTitle("Decks") }
-                items(decks, key = { "d${it.id}" }) { deck -> DeckRow(vm, deck) { onOpenDeck(deck.id) } }
-                if (cards.isNotEmpty()) item { SectionTitle("Cards") }
-                items(cards, key = { "c${it.id}" }) { card ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onOpenDeck(card.deckId) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(card.front, fontWeight = FontWeight.SemiBold)
-                            Text(card.back, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                vm.deck(card.deckId)?.name ?: "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = Spacing.screen, vertical = Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        item(key = "header") { Header(vm.streak()) }
+        item(key = "hero") { HeroCard(vm, onStudyAll) }
+        item(key = "search") {
+            SearchField(query, { query = it }, placeholder = "Search decks and cards", modifier = Modifier.padding(top = Spacing.md))
         }
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FloatingActionButton(onClick = { showImport = true }) {
-                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Import deck")
+        if (query.isBlank()) {
+            item(key = "decks-header") {
+                SectionHeader("Your decks", Modifier.padding(top = Spacing.md)) {
+                    AddMenu(onNewDeck = { showNewDeck = true }, onImport = { showImport = true })
+                }
             }
-            ExtendedFloatingActionButton(
-                onClick = { showNewDeck = true },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("New deck") },
-            )
+            if (vm.decks.isEmpty()) {
+                item(key = "empty") {
+                    EmptyState(
+                        icon = Icons.Outlined.Style,
+                        title = "No decks yet",
+                        message = "Create a deck or import one from a friend.",
+                        primaryAction = "Create deck" to { showNewDeck = true },
+                        secondaryAction = "Import" to { showImport = true },
+                    )
+                }
+            }
+            items(vm.decks, key = { it.id }) { deck ->
+                HomeDeckRow(vm, deck, Modifier.animateItem()) { onOpenDeck(deck.id) }
+            }
+        } else {
+            searchResults(vm, query, onOpenDeck)
         }
     }
 
     if (showNewDeck) {
-        NewDeckDialog(
+        DeckSheet(
+            initial = null,
             onDismiss = { showNewDeck = false },
-            onCreate = { name, desc ->
+            onSave = { name, desc ->
                 showNewDeck = false
                 onOpenDeck(vm.addDeck(name, desc))
             },
@@ -156,222 +111,207 @@ fun HomeScreen(vm: FlashViewModel, onOpenDeck: (Long) -> Unit, onStudyAll: () ->
     }
 
     if (showImport) {
-        val context = LocalContext.current
-        ImportDeckDialog(
+        ImportSheet(
             onDismiss = { showImport = false },
             onImport = { text ->
                 val id = vm.importDeck(text)
                 if (id != null) {
                     showImport = false
                     onOpenDeck(id)
-                } else {
-                    Toast.makeText(context, "That isn't a FlashLearn deck", Toast.LENGTH_SHORT).show()
                 }
+                id != null
             },
         )
     }
 }
 
 @Composable
-private fun TodayCard(vm: FlashViewModel, onStudyAll: () -> Unit) {
+private fun Header(streak: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("FlashLearn", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "Ready for today's review?",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        StatusChip(
+            text = "$streak",
+            icon = Icons.Rounded.LocalFireDepartment,
+            container = FlashTheme.colors.accentContainer,
+            content = FlashTheme.colors.onAccentContainer,
+            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$streak-day streak" },
+        )
+    }
+}
+
+@Composable
+private fun HeroCard(vm: FlashViewModel, onStudyAll: () -> Unit) {
     val due = vm.dueCards().size
     val done = vm.reviewedToday()
-    Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(24.dp)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Favorite, contentDescription = null, tint = Amber)
-                Spacer(Modifier.width(8.dp))
-                Text("${vm.streak()}-day streak", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("Level ${vm.level}", color = Color.White.copy(alpha = 0.85f))
-            }
+    // Light: solid primary. Dark: primaryContainer, so text never sits white-on-lavender.
+    val dark = FlashTheme.isDark
+    val container = if (dark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+    val content = if (dark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
+
+    FLCard(
+        color = container,
+        contentColor = content,
+        modifier = Modifier.fillMaxWidth(),
+        padding = PaddingValues(Spacing.lg + Spacing.xs),
+    ) {
+        if (due > 0) {
+            Text("$due cards due today", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(Spacing.lg))
             Text(
-                if (due > 0) "$due cards due today" else "You're all caught up!",
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                "Daily goal · ${minOf(done, vm.dailyGoal)} of ${vm.dailyGoal}",
+                style = MaterialTheme.typography.labelMedium,
             )
-            Text(
-                "Daily goal: ${minOf(done, vm.dailyGoal)} / ${vm.dailyGoal} cards",
-                color = Color.White.copy(alpha = 0.85f),
-                style = MaterialTheme.typography.bodySmall,
+            Spacer(Modifier.height(Spacing.sm))
+            FLLinearProgress(
+                progress = done.toFloat() / vm.dailyGoal,
+                color = content,
+                trackColor = content.copy(alpha = 0.25f),
+                description = "Daily goal, $done of ${vm.dailyGoal} cards",
             )
-            LinearProgressIndicator(
-                progress = { (done.toFloat() / vm.dailyGoal).coerceAtMost(1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = Amber,
-                trackColor = Color.White.copy(alpha = 0.25f),
-            )
-            Button(
+            Spacer(Modifier.height(Spacing.lg + Spacing.xs))
+            FLButton(
+                "Start review",
                 onClick = onStudyAll,
-                enabled = due > 0,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-            ) { Text("Start review", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = content,
+                contentColor = container,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(Spacing.xxl))
+                Spacer(Modifier.width(Spacing.md))
+                Column {
+                    Text("All caught up!", style = MaterialTheme.typography.titleLarge)
+                    Text(nextReviewText(vm), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+private fun nextReviewText(vm: FlashViewModel): String {
+    val next = vm.nextDueDay() ?: return if (vm.cards.isEmpty()) "Add some cards to start studying" else "Nothing scheduled"
+    return when (val days = next - vm.today) {
+        1 -> "Next review tomorrow"
+        else -> "Next review in $days days"
+    }
+}
+
+@Composable
+private fun AddMenu(onNewDeck: () -> Unit, onImport: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.Add, contentDescription = "Add a deck")
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            DropdownMenuItem(
+                text = { Text("New deck", style = MaterialTheme.typography.bodyLarge) },
+                leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+                onClick = { open = false; onNewDeck() },
+            )
+            DropdownMenuItem(
+                text = { Text("Import deck", style = MaterialTheme.typography.bodyLarge) },
+                leadingIcon = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
+                onClick = { open = false; onImport() },
+            )
         }
     }
 }
 
 @Composable
-fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 6.dp),
+private fun HomeDeckRow(vm: FlashViewModel, deck: Deck, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val count = vm.cardsOf(deck.id).size
+    val mastery = vm.mastery(deck.id)
+    DeckRow(
+        name = deck.name,
+        subtitle = "$count ${if (count == 1) "card" else "cards"} · ${(mastery * 100).toInt()}% mastered",
+        due = vm.dueCards(deck.id).size,
+        mastery = mastery,
+        tone = FlashTheme.deckTone(deck.color, deck.id),
+        onClick = onClick,
+        modifier = modifier,
     )
 }
 
-@Composable
-private fun DeckRow(vm: FlashViewModel, deck: Deck, onClick: () -> Unit) {
-    val count = vm.cardsOf(deck.id).size
-    val due = vm.dueCards(deck.id).size
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(deck.color)),
-                contentAlignment = Alignment.Center,
+private fun LazyListScope.searchResults(
+    vm: FlashViewModel,
+    query: String,
+    onOpenDeck: (Long) -> Unit,
+) {
+    val (decks, cards) = vm.search(query)
+    if (decks.isEmpty() && cards.isEmpty()) {
+        item(key = "no-results") {
+            EmptyState(
+                icon = Icons.Outlined.SearchOff,
+                title = "No matches for '${query.trim()}'",
+                message = "Try a different word, or check the spelling.",
+            )
+        }
+        return
+    }
+    if (decks.isNotEmpty()) {
+        item(key = "h-decks") { SectionHeader("Decks · ${decks.size}", Modifier.padding(top = Spacing.md)) }
+        items(decks, key = { "d${it.id}" }) { deck ->
+            HomeDeckRow(vm, deck, Modifier.animateItem()) { onOpenDeck(deck.id) }
+        }
+    }
+    if (cards.isNotEmpty()) {
+        item(key = "h-cards") { SectionHeader("Cards · ${cards.size}", Modifier.padding(top = Spacing.md)) }
+        items(cards, key = { "c${it.id}" }) { card ->
+            val deck = vm.deck(card.deckId)
+            FLCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem(),
+                shape = MaterialTheme.shapes.medium,
+                onClick = { onOpenDeck(card.deckId) },
+                onClickLabel = "Open deck",
             ) {
+                Text(highlight(card.front, query), style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(Spacing.xs))
                 Text(
-                    deck.name.take(1).uppercase(),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(deck.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "$count cards · $due due",
-                    style = MaterialTheme.typography.bodySmall,
+                    highlight(card.back, query),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { vm.mastery(deck.id) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = Color(deck.color),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
+                if (deck != null) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    val tone = FlashTheme.deckTone(deck.color, deck.id)
+                    StatusChip(deck.name, container = tone.container, content = tone.color)
+                }
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
+/** Marks every match of [query] in [text] (SemiBold + primary). */
 @Composable
-private fun NewDeckDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var desc by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New deck") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true)
-                OutlinedTextField(desc, { desc = it }, label = { Text("Description (optional)") })
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onCreate(name, desc) }, enabled = name.isNotBlank()) { Text("Create") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun ImportDeckDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
-    val context = LocalContext.current
-    var tab by remember { mutableIntStateOf(0) }
-    var pasted by remember { mutableStateOf("") }
-    // Opens the system file picker (ACTION_OPEN_DOCUMENT) for a deck saved with "Save as file".
-    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
-            }.getOrNull()
-            if (text != null) onImport(text)
-            else Toast.makeText(context, "Couldn't read that file", Toast.LENGTH_SHORT).show()
+private fun highlight(text: String, query: String): AnnotatedString {
+    val q = query.trim()
+    val style = SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+    if (q.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        var start = 0
+        while (true) {
+            val i = text.indexOf(q, start, ignoreCase = true)
+            if (i < 0) break
+            append(text.substring(start, i))
+            withStyle(style) { append(text.substring(i, i + q.length)) }
+            start = i + q.length
         }
+        append(text.substring(start))
     }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Import deck") },
-        text = {
-            Column {
-                TabRow(selectedTabIndex = tab) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Scan QR") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Paste text") })
-                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("File") })
-                }
-                Spacer(Modifier.height(12.dp))
-                if (tab == 0) {
-                    Text(
-                        "Scan the QR code of a deck on another device (the QR icon on its deck screen) to import it here.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = {
-                        GmsBarcodeScanning.getClient(context).startScan()
-                            .addOnSuccessListener { barcode ->
-                                val value = barcode.rawValue
-                                if (value != null) onImport(value)
-                            }
-                            .addOnFailureListener {
-                                Toast.makeText(context, "Couldn't scan a code", Toast.LENGTH_SHORT).show()
-                            }
-                    }) { Text("Open scanner") }
-                } else if (tab == 2) {
-                    Text(
-                        "Open a deck file saved with Share → Save as file.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { openFile.launch(arrayOf("text/*")) }) { Text("Choose file") }
-                } else {
-                    OutlinedTextField(
-                        pasted,
-                        { pasted = it },
-                        label = { Text("Paste exported deck text") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (tab == 1) {
-                TextButton(onClick = { onImport(pasted) }, enabled = pasted.isNotBlank()) { Text("Import") }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }

@@ -54,4 +54,5 @@ data class Achievement(
     val title: String,
     val description: String,
     val unlocked: Boolean,
+    val progress: String = "",   // e.g. "12 / 30 days", shown on locked badges
 )

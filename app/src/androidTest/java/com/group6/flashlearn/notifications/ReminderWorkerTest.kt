@@ -39,7 +39,14 @@ class ReminderWorkerTest {
         val result = runBlocking { worker.doWork() }
 
         assertEquals(ListenableWorker.Result.success(), result)
-        val posted = manager.activeNotifications.firstOrNull { it.packageName == context.packageName }
+        // notify() reaches the system asynchronously, so give it up to 2 s to show up.
+        var posted = manager.activeNotifications.firstOrNull { it.packageName == context.packageName }
+        var waited = 0
+        while (posted == null && waited < 2000) {
+            Thread.sleep(100)
+            waited += 100
+            posted = manager.activeNotifications.firstOrNull { it.packageName == context.packageName }
+        }
         assertNotNull("No reminder notification was posted", posted)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             assertEquals(ReminderWorker.CHANNEL_ID, posted!!.notification.channelId)

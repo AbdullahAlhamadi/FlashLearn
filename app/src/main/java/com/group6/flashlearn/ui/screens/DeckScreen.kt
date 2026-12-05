@@ -1,15 +1,14 @@
 package com.group6.flashlearn.ui.screens
 
 import android.content.Intent
-import android.widget.Toast
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,60 +20,89 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.NoteAdd
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.group6.flashlearn.FlashViewModel
-import com.group6.flashlearn.data.Deck
+import com.group6.flashlearn.ui.components.EmptyState
+import com.group6.flashlearn.ui.components.FLButton
+import com.group6.flashlearn.ui.components.FLButtonStyle
+import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.FLTopBar
+import com.group6.flashlearn.ui.components.NavIcon
+import com.group6.flashlearn.ui.components.SectionHeader
+import com.group6.flashlearn.ui.components.StatTile
+import com.group6.flashlearn.ui.components.StatusChip
+import com.group6.flashlearn.ui.theme.Sizes
+import com.group6.flashlearn.ui.theme.Spacing
 import com.group6.flashlearn.util.QrCode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.group6.flashlearn.data.Card as FlashCard
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeckScreen(
     vm: FlashViewModel,
     deckId: Long,
     onBack: () -> Unit,
-    onStudy: () -> Unit,
+    onStudy: (all: Boolean) -> Unit,
     onQuiz: () -> Unit,
 ) {
     val deck = vm.deck(deckId)
@@ -83,6 +111,10 @@ fun DeckScreen(
         return
     }
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
     val cards = vm.cardsOf(deckId)
     val due = vm.dueCards(deckId).size
 
@@ -91,138 +123,204 @@ fun DeckScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var editingDeck by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
-    var exportMenu by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<Long>() }
+    val selecting = selected.isNotEmpty()
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 
-    // Opens the system "save file" screen (ACTION_CREATE_DOCUMENT), then writes the deck text there.
+    BackHandler(enabled = selecting) { selected.clear() }
+
+    fun deleteWithUndo(toDelete: List<FlashCard>) {
+        if (toDelete.isEmpty()) return
+        toDelete.forEach { vm.deleteCard(it.id) }
+        selected.clear()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = if (toDelete.size == 1) "Card deleted" else "${toDelete.size} cards deleted",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) vm.restoreCards(toDelete)
+        }
+    }
+
+    // ACTION_CREATE_DOCUMENT: the system "save file" screen, then the deck text is written there.
     val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
             val saved = runCatching {
                 context.contentResolver.openOutputStream(uri)!!.use { it.write(vm.exportText(deckId).toByteArray()) }
             }.isSuccess
-            Toast.makeText(context, if (saved) "Deck saved" else "Couldn't save the file", Toast.LENGTH_SHORT).show()
+            scope.launch { snackbar.showSnackbar(if (saved) "Deck saved" else "Couldn't save the file. Try again.") }
         }
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text(deck.name) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                actions = {
-                    IconButton(onClick = { editingDeck = true }) { Icon(Icons.Filled.Edit, "Edit deck") }
-                    IconButton(onClick = { showQr = true }) { Icon(Icons.Filled.QrCode, "Deck QR code") }
+            if (selecting) {
+                FLTopBar(
+                    title = "${selected.size} selected",
+                    navIcon = NavIcon.Close,
+                    onNav = { selected.clear() },
+                    navDescription = "Cancel selection",
+                ) {
+                    IconButton(onClick = { deleteWithUndo(cards.filter { it.id in selected }) }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Delete selected cards")
+                    }
+                }
+            } else {
+                FLTopBar(title = deck.name, navIcon = NavIcon.Back, onNav = onBack) {
                     Box {
-                        IconButton(onClick = { exportMenu = true }) { Icon(Icons.Filled.Share, "Export deck") }
-                        DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
-                            DropdownMenuItem(text = { Text("Share as text") }, onClick = {
-                                exportMenu = false
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "Deck options")
+                        }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                            shape = MaterialTheme.shapes.medium,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            MenuItem("Edit deck", Icons.Outlined.Edit) { menuOpen = false; editingDeck = true }
+                            MenuItem("Share as text", Icons.Outlined.Share) {
+                                menuOpen = false
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_SUBJECT, "FlashLearn deck: ${deck.name}")
                                     putExtra(Intent.EXTRA_TEXT, vm.exportText(deckId))
                                 }
                                 context.startActivity(Intent.createChooser(send, "Share deck"))
-                            })
-                            DropdownMenuItem(text = { Text("Save as file") }, onClick = {
-                                exportMenu = false
+                            }
+                            MenuItem("Save as file", Icons.Outlined.SaveAlt) {
+                                menuOpen = false
                                 saveFile.launch(deck.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "deck" } + ".txt")
-                            })
+                            }
+                            MenuItem("Show QR code", Icons.Outlined.QrCode2) { menuOpen = false; showQr = true }
+                            MenuItem("Delete deck", Icons.Outlined.Delete, danger = true) { menuOpen = false; confirmDelete = true }
                         }
                     }
-                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete deck") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+                }
+            }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "Add card") }
+            if (!selecting) {
+                ExtendedFloatingActionButton(
+                    onClick = { adding = true },
+                    expanded = fabExpanded,
+                    // The FAB's own text isn't exposed to accessibility services, so label the button itself.
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = "Add card"
+                        role = Role.Button
+                        onClick(label = "Add card") { adding = true; true }
+                    },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("Add card", style = MaterialTheme.typography.labelLarge) },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = Spacing.xs, pressedElevation = Spacing.xs),
+                )
+            }
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(
+                start = Spacing.screen, end = Spacing.screen, top = Spacing.xs, bottom = Sizes.listBottomPaddingForFab,
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             if (deck.description.isNotBlank()) {
-                item { Text(deck.description, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatChip("Cards", cards.size.toString(), Modifier.weight(1f))
-                    StatChip("Due", due.toString(), Modifier.weight(1f))
-                    StatChip("Mastered", "${(vm.mastery(deckId) * 100).toInt()}%", Modifier.weight(1f))
-                    StatChip("Best quiz", vm.bestScores[deckId]?.let { "$it%" } ?: "–", Modifier.weight(1f))
+                item(key = "desc") {
+                    Text(deck.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onStudy,
-                        enabled = due > 0,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (due > 0) "Study $due" else "All caught up")
+            item(key = "stats") {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.padding(top = Spacing.sm)) {
+                    StatTile(cards.size.toString(), "Cards", Modifier.weight(1f))
+                    StatTile(due.toString(), "Due", Modifier.weight(1f))
+                    StatTile("${(vm.mastery(deckId) * 100).toInt()}%", "Mastered", Modifier.weight(1f))
+                }
+            }
+            item(key = "actions") {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), modifier = Modifier.padding(top = Spacing.sm)) {
+                    if (due > 0) {
+                        FLButton("Study $due ${if (due == 1) "card" else "cards"}", onClick = { onStudy(false) }, modifier = Modifier.weight(1f))
+                    } else {
+                        FLButton(
+                            "Study anyway",
+                            onClick = { onStudy(true) },
+                            style = FLButtonStyle.Tonal,
+                            enabled = cards.isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    OutlinedButton(
+                    val best = vm.bestScores[deckId]
+                    FLButton(
+                        if (best != null) "Quiz · Best $best%" else "Quiz",
                         onClick = onQuiz,
+                        style = FLButtonStyle.Outlined,
                         enabled = cards.size >= 2,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                    ) { Text("Take a quiz") }
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
-            item { SectionTitle("Cards (${cards.size})") }
+            item(key = "cards-header") { SectionHeader("Cards · ${cards.size}", Modifier.padding(top = Spacing.md)) }
             if (cards.isEmpty()) {
-                item {
-                    Text(
-                        "No cards yet. Tap + to add your first card.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                item(key = "empty") {
+                    EmptyState(
+                        icon = Icons.Outlined.NoteAdd,
+                        title = "No cards yet",
+                        message = "Add a question and its answer to start studying.",
+                        primaryAction = "Add card" to { adding = true },
                     )
                 }
             }
             items(cards, key = { it.id }) { card ->
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(card.front, fontWeight = FontWeight.SemiBold)
-                            Text(card.back, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                if (card.dueDay <= vm.today) "Due now" else "Next review in ${card.dueDay - vm.today}d",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        IconButton(onClick = { editing = card }) { Icon(Icons.Filled.Edit, "Edit card") }
-                        IconButton(onClick = { vm.deleteCard(card.id) }) { Icon(Icons.Filled.Delete, "Delete card") }
-                    }
+                val isSelected = card.id in selected
+                SwipeToDelete(onDelete = { deleteWithUndo(listOf(card)) }, enabled = !selecting, modifier = Modifier.animateItem()) {
+                    CardRow(
+                        card = card,
+                        today = vm.today,
+                        selected = isSelected,
+                        selecting = selecting,
+                        onClick = {
+                            if (selecting) {
+                                if (isSelected) selected.remove(card.id) else selected.add(card.id)
+                            } else editing = card
+                        },
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (!isSelected) selected.add(card.id)
+                        },
+                        onDelete = { deleteWithUndo(listOf(card)) },
+                    )
                 }
             }
         }
     }
 
     if (adding || editing != null) {
-        CardDialog(
+        CardSheet(
             initial = editing,
             onDismiss = { adding = false; editing = null },
             onSave = { front, back ->
                 val e = editing
                 if (e != null) vm.updateCard(e, front, back) else vm.addCard(deckId, front, back)
-                adding = false
-                editing = null
+            },
+        )
+    }
+
+    if (editingDeck) {
+        DeckSheet(
+            initial = deck,
+            onDismiss = { editingDeck = false },
+            onSave = { name, desc ->
+                vm.updateDeck(deckId, name, desc)
+                editingDeck = false
             },
         )
     }
@@ -230,27 +328,24 @@ fun DeckScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete \"${deck.name}\"?") },
-            text = { Text("This removes the deck and all ${cards.size} cards. This can't be undone.") },
-            confirmButton = {
-                // No onBack() here: once the deck is gone, the null check at the
-                // top navigates back. Calling both pops Home off the stack too.
-                TextButton(onClick = {
-                    confirmDelete = false
-                    vm.deleteDeck(deckId)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 0.dp,
+            icon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Delete deck?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "This deletes '${deck.name}' and its ${cards.size} ${if (cards.size == 1) "card" else "cards"}. This can't be undone.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-        )
-    }
-
-    if (editingDeck) {
-        DeckInfoDialog(
-            initial = deck,
-            onDismiss = { editingDeck = false },
-            onSave = { name, desc ->
-                vm.updateDeck(deckId, name, desc)
-                editingDeck = false
+            confirmButton = {
+                // No onBack() here: once the deck is gone, the null check at the top navigates back.
+                FLButton("Delete", onClick = { confirmDelete = false; vm.deleteDeck(deckId) }, style = FLButtonStyle.Danger, primary = false)
+            },
+            dismissButton = {
+                FLButton("Cancel", onClick = { confirmDelete = false }, style = FLButtonStyle.Text, primary = false)
             },
         )
     }
@@ -261,33 +356,100 @@ fun DeckScreen(
 }
 
 @Composable
-fun StatChip(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(vertical = 12.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun MenuItem(text: String, icon: ImageVector, danger: Boolean = false, onClick: () -> Unit) {
+    val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    DropdownMenuItem(
+        text = { Text(text, style = MaterialTheme.typography.bodyLarge, color = color) },
+        leadingIcon = { Icon(icon, contentDescription = null, tint = if (danger) color else MaterialTheme.colorScheme.onSurfaceVariant) },
+        onClick = onClick,
+    )
 }
 
 @Composable
-private fun DeckInfoDialog(initial: Deck, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var name by remember { mutableStateOf(initial.name) }
-    var desc by remember { mutableStateOf(initial.description) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit deck") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true)
-                OutlinedTextField(desc, { desc = it }, label = { Text("Description (optional)") })
+private fun SwipeToDelete(onDelete: () -> Unit, enabled: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+                true
+            } else false
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        gesturesEnabled = enabled,
+        backgroundContent = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(horizontal = Spacing.xl),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
             }
         },
-        confirmButton = {
-            TextButton(onClick = { onSave(name, desc) }, enabled = name.isNotBlank()) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    ) { content() }
+}
+
+@Composable
+private fun CardRow(
+    card: FlashCard,
+    today: Int,
+    selected: Boolean,
+    selecting: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    FLCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                this.selected = selected
+                customActions = listOf(CustomAccessibilityAction("Delete card") { onDelete(); true })
+            },
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) scheme.primaryContainer else scheme.surface,
+        contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onClickLabel = if (selecting) "Select" else "Edit card",
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(card.front, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    card.back,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(Spacing.sm))
+                val days = card.dueDay - today
+                if (days <= 0) {
+                    StatusChip("Due now")
+                } else {
+                    StatusChip(
+                        if (days == 1) "Tomorrow" else "In $days days",
+                        container = scheme.surfaceContainerHigh,
+                        content = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (selected) {
+                Spacer(Modifier.width(Spacing.sm))
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = scheme.primary)
+            } else if (selecting) {
+                Spacer(Modifier.width(Spacing.sm))
+                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = scheme.outline)
+            }
+        }
+    }
 }
 
 @Composable
@@ -298,53 +460,36 @@ private fun QrDialog(text: String, onDismiss: () -> Unit) {
     val bitmap = result?.getOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Scan to import") },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.extraLarge,
+        title = { Text("Scan to import", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (result == null) {
-                    CircularProgressIndicator()
-                } else if (bitmap != null) {
-                    Image(
-                        bitmap.asImageBitmap(),
-                        contentDescription = "Deck QR code",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Scan this with FlashLearn's Import deck option on another device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        "This deck is too large to fit in a single QR code. Use Share instead.",
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                when {
+                    result == null -> CircularProgressIndicator()
+                    bitmap != null -> {
+                        Image(
+                            bitmap.asImageBitmap(),
+                            contentDescription = "Deck QR code",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium),
+                        )
+                        Spacer(Modifier.height(Spacing.md))
+                        Text(
+                            "On another phone, open FlashLearn, tap + next to Your decks, then Import deck → Scan QR code.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    else -> Text(
+                        "This deck is too large for one QR code. Use Share as text or Save as file instead.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-    )
-}
-
-@Composable
-private fun CardDialog(initial: FlashCard?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var front by remember { mutableStateOf(initial?.front ?: "") }
-    var back by remember { mutableStateOf(initial?.back ?: "") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New card" else "Edit card") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(front, { front = it }, label = { Text("Front (question)") })
-                OutlinedTextField(back, { back = it }, label = { Text("Back (answer)") })
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(front, back) }, enabled = front.isNotBlank() && back.isNotBlank()) {
-                Text("Save")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { FLButton("Done", onClick = onDismiss, style = FLButtonStyle.Text, primary = false) },
     )
 }

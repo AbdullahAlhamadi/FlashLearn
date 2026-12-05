@@ -1,51 +1,75 @@
 package com.group6.flashlearn.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.group6.flashlearn.FlashViewModel
-import com.group6.flashlearn.data.Card as FlashCard
-import com.group6.flashlearn.ui.theme.Danger
-import com.group6.flashlearn.ui.theme.Success
+import com.group6.flashlearn.ui.components.EmptyState
+import com.group6.flashlearn.ui.components.FLButton
+import com.group6.flashlearn.ui.components.FLButtonStyle
+import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.FLLinearProgress
+import com.group6.flashlearn.ui.components.FLTextField
+import com.group6.flashlearn.ui.components.FLTopBar
+import com.group6.flashlearn.ui.components.NavIcon
+import com.group6.flashlearn.ui.components.ProgressRing
+import com.group6.flashlearn.ui.components.QuizOption
+import com.group6.flashlearn.ui.components.QuizOptionState
+import com.group6.flashlearn.ui.components.SectionHeader
+import com.group6.flashlearn.ui.components.StatusChip
+import com.group6.flashlearn.ui.theme.FlashTheme
+import com.group6.flashlearn.ui.theme.Sizes
+import com.group6.flashlearn.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlin.random.Random
+import com.group6.flashlearn.data.Card as FlashCard
 
 // ---------- Question generation ----------
 
@@ -80,12 +104,25 @@ private fun normalize(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
 private const val SECONDS_PER_QUESTION = 20
 
+private fun Question.correctText() = when (this) {
+    is MultipleChoice -> options[answer]
+    is TrueFalse -> if (isTrue) "True" else "False"
+    is Typed -> answer
+}
+
+private fun Question.typeLabel() = when (this) {
+    is MultipleChoice -> "Multiple choice"
+    is TrueFalse -> "True or false"
+    is Typed -> "Type the answer"
+}
+
 // ---------- Screen ----------
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
     val deckName = vm.deck(deckId)?.name ?: "Quiz"
+    val timed = vm.timedQuizzes
+    val haptics = LocalHapticFeedback.current
     var round by remember { mutableIntStateOf(0) }
     val questions = remember(round) { buildQuiz(vm.cardsOf(deckId)) }
 
@@ -93,16 +130,20 @@ fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
     var score by remember(round) { mutableIntStateOf(0) }
     var answered by remember(round) { mutableStateOf(false) }
     var wasCorrect by remember(round) { mutableStateOf(false) }
-    var chosen by remember(round) { mutableIntStateOf(-1) }      // MCQ option or 0/1 for T/F
+    var timedOut by remember(round) { mutableStateOf(false) }
+    var chosen by remember(round) { mutableIntStateOf(-1) }      // MCQ option, or 0/1 for True/False
     var typed by remember(round) { mutableStateOf("") }
     var timeLeft by remember(round) { mutableIntStateOf(SECONDS_PER_QUESTION) }
     var finished by remember(round) { mutableStateOf(false) }
+    val mistakes = remember(round) { mutableStateListOf<Question>() }
 
-    fun submit(correct: Boolean) {
+    fun submit(correct: Boolean, outOfTime: Boolean = false) {
         if (answered) return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         answered = true
         wasCorrect = correct
-        if (correct) score++
+        timedOut = outOfTime
+        if (correct) score++ else mistakes.add(questions[index])
     }
 
     fun next() {
@@ -112,230 +153,310 @@ fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
         } else {
             index++
             answered = false
+            timedOut = false
             chosen = -1
             typed = ""
         }
     }
 
-    // Countdown timer: runs again for every new question.
-    LaunchedEffect(round, index, answered, finished) {
-        if (answered || finished || questions.isEmpty()) return@LaunchedEffect
+    // Optional countdown (Settings → Timed quizzes); restarts for every question.
+    LaunchedEffect(round, index, answered, finished, timed) {
+        if (!timed || answered || finished || questions.isEmpty()) return@LaunchedEffect
         timeLeft = SECONDS_PER_QUESTION
         while (timeLeft > 0) {
             delay(1000)
             timeLeft--
         }
-        submit(false)
+        submit(false, outOfTime = true)
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Quiz · $deckName") },
-                navigationIcon = { IconButton(onClick = onExit) { Icon(Icons.Filled.Close, "Exit quiz") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
+            FLTopBar(title = "Quiz · $deckName", navIcon = NavIcon.Close, onNav = onExit, navDescription = "Exit quiz") {
+                if (timed && !finished && questions.isNotEmpty()) {
+                    val urgent = timeLeft <= 5 && !answered
+                    StatusChip(
+                        "${timeLeft}s",
+                        icon = Icons.Outlined.Timer,
+                        container = if (urgent) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        content = if (urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = Spacing.lg),
+                    )
+                }
+            }
         },
     ) { padding ->
         Column(
             Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .imePadding(),
         ) {
-            if (questions.isEmpty()) {
-                Text("Add at least two cards to this deck to take a quiz.")
-                return@Column
-            }
-            if (finished) {
-                QuizResult(score, questions.size, vm.bestScores[deckId] ?: 0, onRetry = { round++ }, onExit = onExit)
-                return@Column
-            }
-
-            val q = questions[index]
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Question ${index + 1} of ${questions.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+            when {
+                questions.isEmpty() -> EmptyState(
+                    icon = Icons.Rounded.Quiz,
+                    title = "Not enough cards",
+                    message = "Add at least two cards to this deck to take a quiz.",
+                    primaryAction = "Back to deck" to onExit,
                 )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (timeLeft <= 5 && !answered) Danger else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (timeLeft <= 5 && !answered) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Text(
-                        "${timeLeft}s",
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        fontWeight = FontWeight.SemiBold,
+                finished -> QuizResult(
+                    score = score,
+                    total = questions.size,
+                    best = vm.bestScores[deckId] ?: 0,
+                    mistakes = mistakes,
+                    onRetry = { round++ },
+                    onExit = onExit,
+                )
+                else -> {
+                    val q = questions[index]
+                    QuestionBody(
+                        q = q,
+                        index = index,
+                        total = questions.size,
+                        answered = answered,
+                        chosen = chosen,
+                        typed = typed,
+                        onTypedChange = { typed = it },
+                        onChoose = { i, correct -> chosen = i; submit(correct) },
+                        onCheckTyped = { submit(normalize(typed) == normalize((q as Typed).answer)) },
+                        modifier = Modifier.weight(1f),
                     )
-                }
-            }
-
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxWidth().padding(24.dp)) {
-                    Text(
-                        when (q) {
-                            is MultipleChoice -> "MULTIPLE CHOICE"
-                            is TrueFalse -> "TRUE OR FALSE"
-                            is Typed -> "TYPE THE ANSWER"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(q.prompt, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    if (q is TrueFalse) {
-                        Spacer(Modifier.height(12.dp))
-                        Text("Answer: ${q.shownAnswer}", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-
-            when (q) {
-                is MultipleChoice -> q.options.forEachIndexed { i, option ->
-                    AnswerOption(
-                        text = option,
-                        state = optionState(answered, i == q.answer, i == chosen),
-                    ) {
-                        if (!answered) {
-                            chosen = i
-                            submit(i == q.answer)
-                        }
-                    }
-                }
-                is TrueFalse -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf("True" to true, "False" to false).forEachIndexed { i, (label, value) ->
-                        AnswerOption(
-                            text = label,
-                            state = optionState(answered, value == q.isTrue, i == chosen),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            if (!answered) {
-                                chosen = i
-                                submit(value == q.isTrue)
-                            }
-                        }
-                    }
-                }
-                is Typed -> {
-                    OutlinedTextField(
-                        value = typed,
-                        onValueChange = { typed = it },
-                        label = { Text("Your answer") },
-                        enabled = !answered,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (!answered) {
-                        Button(
+                    // The action always sits in the same place: Check (typed questions), then the feedback bar.
+                    if (!answered && q is Typed) {
+                        FLButton(
+                            "Check",
                             onClick = { submit(normalize(typed) == normalize(q.answer)) },
                             enabled = typed.isNotBlank(),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp),
-                        ) { Text("Check") }
+                                .padding(Spacing.screen),
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = answered,
+                        enter = slideInVertically(tween(FlashTheme.motionMillis)) { it } + fadeIn(tween(FlashTheme.motionMillis)),
+                    ) {
+                        FeedbackBar(
+                            correct = wasCorrect,
+                            timedOut = timedOut,
+                            correctAnswer = q.correctText(),
+                            last = index == questions.lastIndex,
+                            onNext = { next() },
+                        )
                     }
                 }
-            }
-
-            if (answered) {
-                val correctText = when (q) {
-                    is MultipleChoice -> q.options[q.answer]
-                    is TrueFalse -> if (q.isTrue) "True" else "False"
-                    is Typed -> q.answer
-                }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (wasCorrect) Success.copy(alpha = 0.12f) else Danger.copy(alpha = 0.10f),
-                ) {
-                    Text(
-                        if (wasCorrect) "Correct! +5 XP"
-                        else if (timeLeft == 0) "Time's up. Correct answer: $correctText"
-                        else "Not quite. Correct answer: $correctText",
-                        color = if (wasCorrect) Success else Danger,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    )
-                }
-                Button(
-                    onClick = { next() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                ) { Text(if (index == questions.lastIndex) "See results" else "Next question") }
             }
         }
     }
 }
 
-private enum class OptionState { IDLE, CORRECT, WRONG, DIMMED }
+@Composable
+private fun QuestionBody(
+    q: Question,
+    index: Int,
+    total: Int,
+    answered: Boolean,
+    chosen: Int,
+    typed: String,
+    onTypedChange: (String) -> Unit,
+    onChoose: (Int, Boolean) -> Unit,
+    onCheckTyped: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.screen),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        FLLinearProgress(
+            progress = (index + if (answered) 1 else 0).toFloat() / total,
+            description = "Question ${index + 1} of $total",
+        )
+        Text(
+            "Question ${index + 1} of $total",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FLCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(Spacing.xl)) {
+            StatusChip(q.typeLabel())
+            Spacer(Modifier.height(Spacing.md))
+            Text(q.prompt, style = MaterialTheme.typography.titleLarge)
+            if (q is TrueFalse) {
+                Spacer(Modifier.height(Spacing.md))
+                Text("Answer: ${q.shownAnswer}", style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        when (q) {
+            is MultipleChoice -> q.options.forEachIndexed { i, option ->
+                QuizOption(
+                    text = option,
+                    badge = ('A' + i).toString(),
+                    state = optionState(answered, isAnswer = i == q.answer, isChosen = i == chosen),
+                    onClick = { onChoose(i, i == q.answer) },
+                )
+            }
+            is TrueFalse -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                listOf(Triple("True", true, Icons.Rounded.Check), Triple("False", false, Icons.Rounded.Close))
+                    .forEachIndexed { i, (label, value, icon) ->
+                        QuizOption(
+                            text = label,
+                            leadingIcon = icon,
+                            centered = true,
+                            minHeight = Sizes.trueFalseButton,
+                            state = optionState(answered, isAnswer = value == q.isTrue, isChosen = i == chosen),
+                            onClick = { onChoose(i, value == q.isTrue) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+            }
+            is Typed -> {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(q) { focus.requestFocus() }
+                FLTextField(
+                    value = typed,
+                    onValueChange = onTypedChange,
+                    label = "Your answer",
+                    singleLine = true,
+                    enabled = !answered,
+                    imeAction = ImeAction.Done,
+                    onImeAction = { if (typed.isNotBlank() && !answered) onCheckTyped() },
+                    modifier = Modifier.focusRequester(focus),
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.lg))
+    }
+}
 
 private fun optionState(answered: Boolean, isAnswer: Boolean, isChosen: Boolean) = when {
-    !answered -> OptionState.IDLE
-    isAnswer -> OptionState.CORRECT
-    isChosen -> OptionState.WRONG
-    else -> OptionState.DIMMED
+    !answered -> QuizOptionState.Default
+    isAnswer -> QuizOptionState.Correct       // always show the right answer so the user learns
+    isChosen -> QuizOptionState.Wrong
+    else -> QuizOptionState.Disabled
 }
 
 @Composable
-private fun AnswerOption(text: String, state: OptionState, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val border = when (state) {
-        OptionState.CORRECT -> Success
-        OptionState.WRONG -> Danger
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
-    val bg = when (state) {
-        OptionState.CORRECT -> Success.copy(alpha = 0.12f)
-        OptionState.WRONG -> Danger.copy(alpha = 0.10f)
-        else -> MaterialTheme.colorScheme.surface
-    }
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(if (state == OptionState.IDLE || state == OptionState.DIMMED) 1.dp else 2.dp, border),
-        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-            containerColor = bg,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
+private fun FeedbackBar(correct: Boolean, timedOut: Boolean, correctAnswer: String, last: Boolean, onNext: () -> Unit) {
+    val ext = FlashTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        color = if (correct) ext.successContainer else scheme.errorContainer,
+        contentColor = if (correct) ext.onSuccessContainer else scheme.onErrorContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(text, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+        Column(Modifier.padding(Spacing.screen), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Icon(
+                    if (correct) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
+                    contentDescription = null,
+                    tint = if (correct) ext.success else scheme.error,
+                )
+                Spacer(Modifier.width(Spacing.md))
+                Column {
+                    Text(
+                        when {
+                            correct -> "Correct! +5 XP"
+                            timedOut -> "Time's up"
+                            else -> "Not quite"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (!correct) Text("Correct answer: $correctAnswer", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            FLButton(
+                if (last) "See results" else "Next question",
+                onClick = onNext,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
 @Composable
-private fun QuizResult(score: Int, total: Int, best: Int, onRetry: () -> Unit, onExit: () -> Unit) {
+private fun QuizResult(
+    score: Int,
+    total: Int,
+    best: Int,
+    mistakes: List<Question>,
+    onRetry: () -> Unit,
+    onExit: () -> Unit,
+) {
     val pct = score * 100 / total
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("Quiz complete", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("$score / $total", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-        Text(
-            when {
-                pct == 100 -> "Perfect score!"
-                pct >= 70 -> "Great job!"
-                else -> "Keep practising. You'll get there."
-            },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text("+${score * 5} XP · Best score: $best%", color = MaterialTheme.colorScheme.secondary)
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Try again") }
-        OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Back to deck") }
+    val ext = FlashTheme.colors
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.screen),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(Spacing.xl))
+            ProgressRing(
+                progress = score.toFloat() / total,
+                size = 160.dp,
+                stroke = Spacing.md,
+                color = if (pct >= 70) ext.success else MaterialTheme.colorScheme.primary,
+            ) {
+                Text("$score/$total", style = MaterialTheme.typography.titleLarge)
+            }
+            Spacer(Modifier.height(Spacing.xl))
+            Text(
+                when {
+                    pct == 100 -> "Perfect score!"
+                    pct >= 70 -> "Good job!"
+                    else -> "Keep practicing"
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(Spacing.md))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                StatusChip("+${score * 5} XP", container = ext.accentContainer, content = ext.onAccentContainer)
+                StatusChip(
+                    "Best $best%",
+                    container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    content = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (mistakes.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.xl))
+                SectionHeader("Review mistakes")
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
+                    mistakes.forEach { q ->
+                        FLCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+                            Text(q.prompt, style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.height(Spacing.xs))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = ext.success, modifier = Modifier.padding(end = Spacing.xs))
+                                Text(
+                                    q.correctText(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(Spacing.lg))
+        }
+        Column(
+            Modifier.padding(Spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            FLButton("Try again", onClick = onRetry, modifier = Modifier.fillMaxWidth())
+            FLButton("Back to deck", onClick = onExit, style = FLButtonStyle.Outlined, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
