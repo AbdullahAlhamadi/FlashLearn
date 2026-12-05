@@ -6,7 +6,7 @@ import java.util.Random
 object SampleData {
 
     val decks = listOf(
-        Deck(1, "Android Basics", "CS 526 – Mobile Application Programming", 0xFF3B47D6),
+        Deck(1, "Android Basics", "", 0xFF3B47D6),
         Deck(2, "Data Structures", "Core structures and complexity", 0xFF1F8A5B),
         Deck(3, "Cell Biology", "Organelles and their functions", 0xFFC2412D),
         Deck(4, "Cybersecurity Terms", "Key security concepts", 0xFF8A5A00),
