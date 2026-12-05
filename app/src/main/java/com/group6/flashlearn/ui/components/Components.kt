@@ -1,5 +1,8 @@
 package com.group6.flashlearn.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -443,9 +446,18 @@ fun RatingButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, tween(110), label = "ratingPress")
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = Sizes.ratingButton),
+        interactionSource = interaction,
+        modifier = modifier
+            .heightIn(min = Sizes.ratingButton)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
         shape = MaterialTheme.shapes.medium,
         color = container,
         contentColor = content,

@@ -1,6 +1,11 @@
 package com.group6.flashlearn.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -87,6 +92,13 @@ fun StudyScreen(vm: FlashViewModel, deckId: Long?, studyAll: Boolean = false, on
     var correct by remember(session) { mutableIntStateOf(0) }
     val xpStart = remember(session) { vm.xp }
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val animate = FlashTheme.motionMillis > 0
+    // Rating animation: the rated card flies off (left for Again/Hard, right for Good/Easy) with a
+    // coloured stamp, then the next card grows in. Skipped when animations are turned off.
+    var leaving by remember(session) { mutableStateOf<Rating?>(null) }
+    val exit = remember { Animatable(0f) }
+    val enter = remember { Animatable(1f) }
     val title = deckId?.let { vm.deck(it)?.name } ?: "Daily review"
     val total = reviewed + queue.size
 
@@ -140,19 +152,67 @@ fun StudyScreen(vm: FlashViewModel, deckId: Long?, studyAll: Boolean = false, on
                 description = "$reviewed of $total reviewed",
             )
 
-            FlipCard(
-                front = card.front,
-                back = card.back,
-                revealed = revealed,
-                showHint = !flippedOnce,
-                onFlip = {
-                    revealed = !revealed
-                    flippedOnce = true
-                },
-                modifier = Modifier
+            val (dx, dy) = leaving?.flyDirection() ?: (0f to 0f)
+            Box(
+                Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-            )
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val e = exit.value
+                        translationX = dx * size.width * 1.15f * e
+                        translationY = dy * size.height * 0.35f * e
+                        rotationZ = dx * 12f * e
+                        val grow = 0.92f + 0.08f * enter.value
+                        scaleX = grow
+                        scaleY = grow
+                        alpha = enter.value * (1f - 0.4f * e)
+                    },
+            ) {
+                // A new key per review so the next card starts on its question side instead of
+                // turning back from the answer (which used to flash the next card's answer).
+                key(reviewed) {
+                    FlipCard(
+                        front = card.front,
+                        back = card.back,
+                        revealed = revealed,
+                        showHint = !flippedOnce,
+                        onFlip = {
+                            if (leaving == null) {
+                                revealed = !revealed
+                                flippedOnce = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                leaving?.let { rating ->
+                    val (container, content) = ratingColors(rating)
+                    val stamp = (exit.value * 3f).coerceAtMost(1f)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(container.copy(alpha = 0.45f * stamp)),
+                    )
+                    Text(
+                        rating.label,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = content,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .graphicsLayer {
+                                alpha = stamp
+                                rotationZ = -dx * 10f
+                                val pop = 0.7f + 0.3f * stamp
+                                scaleX = pop
+                                scaleY = pop
+                            }
+                            .clip(CircleShape)
+                            .background(container)
+                            .padding(horizontal = Spacing.xl, vertical = Spacing.md),
+                    )
+                }
+            }
 
             Spacer(Modifier.height(Spacing.lg))
 
@@ -178,14 +238,30 @@ fun StudyScreen(vm: FlashViewModel, deckId: Long?, studyAll: Boolean = false, on
                             container = container,
                             content = content,
                             modifier = Modifier.weight(1f),
-                            onClick = {
+                            onClick = onClick@{
+                                if (leaving != null) return@onClick // already animating this card away
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val updated = vm.rate(card, rating)
-                                reviewed++
-                                if (rating != Rating.AGAIN) correct++
-                                queue.removeAt(0)
-                                if (rating == Rating.AGAIN) queue.add(updated) // see it again this session
-                                revealed = false
+                                fun commit() {
+                                    val updated = vm.rate(card, rating)
+                                    reviewed++
+                                    if (rating != Rating.AGAIN) correct++
+                                    queue.removeAt(0)
+                                    if (rating == Rating.AGAIN) queue.add(updated) // see it again this session
+                                    revealed = false
+                                }
+                                if (!animate) {
+                                    commit()
+                                    return@onClick
+                                }
+                                leaving = rating
+                                scope.launch {
+                                    exit.animateTo(1f, tween(320, easing = FastOutLinearInEasing))
+                                    commit()
+                                    leaving = null
+                                    exit.snapTo(0f)
+                                    enter.snapTo(0f)
+                                    enter.animateTo(1f, tween(240, easing = LinearOutSlowInEasing))
+                                }
                             },
                         )
                     }
@@ -193,6 +269,14 @@ fun StudyScreen(vm: FlashViewModel, deckId: Long?, studyAll: Boolean = false, on
             }
         }
     }
+}
+
+/** Where a rated card flies: left when you struggled, right when you knew it. */
+private fun Rating.flyDirection(): Pair<Float, Float> = when (this) {
+    Rating.AGAIN -> -1f to 0f
+    Rating.HARD -> -1f to 0.6f
+    Rating.GOOD -> 1f to 0f
+    Rating.EASY -> 1f to -0.6f
 }
 
 @Composable
