@@ -2,6 +2,7 @@ package com.group6.flashlearn.ui.screens
 
 import com.group6.flashlearn.ui.theme.FlashTheme
 import android.Manifest
+import android.app.ActivityManager
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.AvTimer
 import androidx.compose.material.icons.outlined.LightMode
@@ -112,6 +114,7 @@ sealed interface SettingsEvent {
     data class SetQuizTimerMode(val mode: QuizTimerMode) : SettingsEvent
     data class SetReminder(val on: Boolean) : SettingsEvent
     data class SetReminderTime(val hour: Int, val minute: Int) : SettingsEvent
+    data object ResetApp : SettingsEvent
 }
 
 // ---------- Route (stateful) ----------
@@ -160,6 +163,9 @@ fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onOpenPersona
                 }
             }
             is SettingsEvent.SetReminderTime -> vm.setReminderTime(event.hour, event.minute)
+            // Same as "Clear storage" in App info: wipes all app data and closes the app. On the next
+            // launch the database is empty, so the four sample decks are written again.
+            SettingsEvent.ResetApp -> context.getSystemService(ActivityManager::class.java).clearApplicationUserData()
         }
     }
 }
@@ -173,6 +179,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
     var showTime by remember { mutableStateOf(false) }
     var showQuizSeconds by remember { mutableStateOf(false) }
     var showTimerMode by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -315,6 +322,19 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
             }
         }
 
+        item { SettingsHeader("Data") }
+        item {
+            GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
+                SettingsRow(
+                    icon = Icons.Outlined.RestartAlt,
+                    title = "Reset app",
+                    subtitle = "Start over with the 4 sample decks",
+                    danger = true,
+                    modifier = Modifier.clickable(onClickLabel = "Reset app") { confirmReset = true },
+                )
+            }
+        }
+
         item { SettingsHeader("About") }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
@@ -369,6 +389,31 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
             },
             dismissButton = {
                 FLButton("Cancel", { showGoal = false }, style = FLButtonStyle.Text, primary = false)
+            },
+        )
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            modifier = Modifier.glassDialog(),
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.surface,
+            onDismissRequest = { confirmReset = false },
+            icon = { Icon(Icons.Outlined.RestartAlt, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Reset app?") },
+            text = {
+                Text(
+                    "This deletes your own decks and cards, your progress and streak, your name and your settings. " +
+                        "The 4 sample decks come back. FlashLearn will close; open it again to start over. This can't be undone.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                FLButton("Reset", { confirmReset = false; onEvent(SettingsEvent.ResetApp) }, style = FLButtonStyle.Danger, primary = false)
+            },
+            dismissButton = {
+                FLButton("Cancel", { confirmReset = false }, style = FLButtonStyle.Text, primary = false)
             },
         )
     }
@@ -502,6 +547,7 @@ private fun SettingsRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    danger: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -511,10 +557,18 @@ private fun SettingsRow(
             .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.width(Spacing.lg))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
