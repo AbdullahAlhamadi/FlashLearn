@@ -2,6 +2,17 @@
 
 An offline flashcard and quiz app for Android, written in Kotlin with Jetpack Compose. Everything is stored on the device. It needs no account and no internet connection.
 
+## Team
+
+| Name | Student ID | GitHub |
+|---|---|---|
+| | | |
+| | | |
+| | | |
+| | | |
+| | | |
+| | | |
+
 ## Open and run
 1. In Android Studio choose **File → Open** and pick the `FlashLearn` folder.
 2. Let Gradle sync. The first sync downloads Gradle 8.7 and the libraries.
