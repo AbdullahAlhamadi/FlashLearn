@@ -162,7 +162,7 @@ fun ProfileAvatarButton(name: String, level: Int, onClick: () -> Unit, modifier:
 @Composable
 fun GreetingHeader(
     title: String,
-    subtitle: String?,
+    showAddName: Boolean,
     name: String,
     level: Int,
     streak: Int,
@@ -189,13 +189,7 @@ fun GreetingHeader(
                 },
                 modifier = Modifier.semantics { heading() },
             )
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
+            if (showAddName) {
                 TextButton(
                     onClick = onAddNameClick,
                     contentPadding = PaddingValues(horizontal = 0.dp),
@@ -390,9 +384,9 @@ private fun BadgeCardPreview() {
 private fun GreetingHeaderPreview() {
     PreviewTheme {
         Column(Modifier.padding(Spacing.lg)) {
-            GreetingHeader("Good morning, Abdullah", "12 cards are waiting for you", "Abdullah Alhamadi", 3, 11, {}, {})
+            GreetingHeader("Good morning, Abdullah", false, "Abdullah Alhamadi", 3, 11, {}, {})
             Spacer(Modifier.height(Spacing.lg))
-            GreetingHeader("Welcome to FlashLearn", null, "", 1, 0, {}, {})
+            GreetingHeader("Welcome to FlashLearn", true, "", 1, 0, {}, {})
         }
     }
 }
@@ -401,7 +395,7 @@ private fun GreetingHeaderPreview() {
 @Composable
 private fun GreetingHeaderLargeFontPreview() {
     PreviewTheme {
-        GreetingHeader("Good afternoon, Abdullah", "You're 5 cards away from today's goal", "Abdullah Alhamadi", 3, 11, {}, {},
+        GreetingHeader("Good afternoon, Abdullah", false, "Abdullah Alhamadi", 3, 11, {}, {},
             Modifier.padding(Spacing.lg))
     }
 }

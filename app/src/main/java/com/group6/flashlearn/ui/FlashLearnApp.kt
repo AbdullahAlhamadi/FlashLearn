@@ -1,6 +1,13 @@
 package com.group6.flashlearn.ui
 
 import androidx.compose.foundation.layout.Column
+import com.group6.flashlearn.ui.preview.PreviewTheme
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Insights
@@ -68,37 +75,11 @@ fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
         // Profile and Personal info are not tabs, so they get no bottom bar (see the tab check below).
         bottomBar = {
             if (tabs.any { it.route == route }) {
-                Column {
-                    FLDivider()
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp,
-                    ) {
-                        tabs.forEach { tab ->
-                            val selected = route == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    nav.navigate(tab.route) {
-                                        popUpTo("home") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null)
-                                },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
-                                alwaysShowLabel = true,
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            )
-                        }
+                FlashBottomBar(currentRoute = route) { target ->
+                    nav.navigate(target) {
+                        popUpTo("home") { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
                     }
                 }
             }
@@ -164,4 +145,51 @@ fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
             }
         }
     }
+}
+
+/** Icon-only bottom bar, 64dp tall. Each item keeps its tab name as the TalkBack label. */
+@Composable
+private fun FlashBottomBar(currentRoute: String?, onSelect: (String) -> Unit) {
+    Column(
+        Modifier
+            .background(MaterialTheme.colorScheme.surface)
+            .navigationBarsPadding(),
+    ) {
+        FLDivider()
+        NavigationBar(
+            modifier = Modifier.height(64.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            windowInsets = WindowInsets(0),
+        ) {
+            tabs.forEach { tab ->
+                val selected = currentRoute == tab.route
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelect(tab.route) },
+                    icon = {
+                        Icon(
+                            if (selected) tab.selectedIcon else tab.icon,
+                            contentDescription = tab.label,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                    alwaysShowLabel = false,
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+// ---------- Previews ----------
+
+@PreviewLightDark
+@Composable
+private fun FlashBottomBarPreview() {
+    PreviewTheme { FlashBottomBar(currentRoute = "home", onSelect = {}) }
 }

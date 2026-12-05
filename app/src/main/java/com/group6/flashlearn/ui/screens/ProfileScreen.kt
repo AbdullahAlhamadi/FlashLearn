@@ -186,7 +186,7 @@ private fun ProfileHeader(state: ProfileUiState, onAddName: () -> Unit) {
         Spacer(Modifier.height(Spacing.md))
         if (state.profile.hasName) {
             Text(
-                state.profile.name,
+                state.profile.displayName,
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },

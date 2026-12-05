@@ -48,7 +48,6 @@ import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.data.Deck
 import com.group6.flashlearn.profile.ProfileViewModel
 import com.group6.flashlearn.profile.UserProfile
-import com.group6.flashlearn.profile.greetingSubtitle
 import com.group6.flashlearn.profile.greetingTitle
 import com.group6.flashlearn.ui.components.DeckRow
 import com.group6.flashlearn.ui.components.EmptyState
@@ -198,10 +197,8 @@ fun HomeScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
         item(key = "header") {
             GreetingHeader(
                 title = greetingTitle(state.hour, state.profile.firstName),
-                // No saved name: the second line becomes the "Add your name" link.
-                subtitle = if (hasName || !state.profileLoaded) {
-                    greetingSubtitle(state.dueCount, state.reviewedToday, state.dailyGoal)
-                } else null,
+                // Only the greeting line; with no saved name an "Add your name" link sits under it.
+                showAddName = state.profileLoaded && !hasName,
                 name = state.profile.name,
                 level = state.level,
                 streak = state.streak,
@@ -348,7 +345,7 @@ private fun HomeDeckRow(deck: HomeDeckUi, modifier: Modifier = Modifier, onClick
     val count = deck.cardCount
     DeckRow(
         name = deck.name,
-        subtitle = "$count ${if (count == 1) "card" else "cards"} · ${(deck.mastery * 100).toInt()}% mastered",
+        subtitle = "$count ${if (count == 1) "card" else "cards"}",
         due = deck.due,
         mastery = deck.mastery,
         tone = FlashTheme.deckTone(deck.color, deck.id),

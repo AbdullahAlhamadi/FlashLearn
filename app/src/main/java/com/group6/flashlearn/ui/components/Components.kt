@@ -239,7 +239,7 @@ fun DeckRow(
             progress = mastery,
             height = Sizes.progressDeck,
             color = tone.color,
-            description = "${(mastery * 100).toInt()}% mastered",
+            description = "$name, ${(mastery * 100).toInt()}% mastered",
         )
     }
 }
@@ -594,4 +594,19 @@ fun FLDivider(modifier: Modifier = Modifier) {
             .height(1.dp)
             .background(MaterialTheme.colorScheme.outlineVariant),
     )
+}
+
+// ---------- Previews ----------
+
+@androidx.compose.ui.tooling.preview.PreviewLightDark
+@Composable
+private fun DeckRowPreview() {
+    com.group6.flashlearn.ui.preview.PreviewTheme {
+        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            DeckRow("Android Basics", "6 cards", due = 3, mastery = 0.5f,
+                tone = com.group6.flashlearn.ui.theme.FlashTheme.deckTone(0L, 1L), onClick = {})
+            DeckRow("Cell Biology", "1 card", due = 0, mastery = 0.2f,
+                tone = com.group6.flashlearn.ui.theme.FlashTheme.deckTone(0L, 3L), onClick = {})
+        }
+    }
 }

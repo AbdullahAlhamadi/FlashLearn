@@ -14,8 +14,12 @@ data class UserProfile(
 ) {
     val hasName: Boolean get() = name.isNotBlank()
 
-    /** "Abdullah Alhamadi" → "Abdullah". */
-    val firstName: String get() = name.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+    /** For display only: each word starts with a capital ("abdullah alhamadi" → "Abdullah Alhamadi"). The saved name is unchanged. */
+    val displayName: String get() = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        .joinToString(" ") { w -> w.replaceFirstChar { it.titlecase() } }
+
+    /** "abdullah alhamadi" → "Abdullah". */
+    val firstName: String get() = displayName.split(" ").firstOrNull().orEmpty()
 }
 
 /** Validation rules for the Personal info form. */

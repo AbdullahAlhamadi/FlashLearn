@@ -185,7 +185,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
                     Spacer(Modifier.width(Spacing.lg))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (state.profile.hasName) state.profile.name else "Add your name",
+                            if (state.profile.hasName) state.profile.displayName else "Add your name",
                             style = MaterialTheme.typography.titleMedium,
                             color = if (state.profile.hasName) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                         )
