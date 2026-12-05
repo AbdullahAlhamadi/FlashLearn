@@ -1,4 +1,4 @@
-# FlashLearn (CS 526, Group 6)
+# FlashLearn
 
 An offline flashcard and quiz app for Android, written in Kotlin with Jetpack Compose. Everything is stored on the device. It needs no account and no internet connection.
 
