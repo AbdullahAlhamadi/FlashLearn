@@ -21,8 +21,8 @@ The first launch fills the app with four sample decks and some study history so 
 | Progress: 14-day accuracy chart, 12-week activity heatmap, retention per deck, streak | `StatsScreen` |
 | Gamification: XP, levels, daily goal, badges | `ProfileScreen`, `FlashViewModel` |
 | Search across decks and cards | `HomeScreen` |
-| Share a deck as text, or show it as a QR code | Share and QR icons on `DeckScreen` |
-| Import a deck by scanning its QR code or pasting its text | QR button on `HomeScreen` |
+| Share a deck as text, save it as a file, or show it as a QR code | Share and QR icons on `DeckScreen` |
+| Import a deck by scanning its QR code, opening a saved file, or pasting its text | QR button on `HomeScreen` |
 | Daily study reminder notification at 8:00 PM | `notifications/`, `SettingsScreen` |
 | Light, dark, or follow-system theme | `SettingsScreen` |
 | Saved on the device: decks, cards, review schedule, history, XP, settings | `data/db/` (Room) |
@@ -31,7 +31,7 @@ The first launch fills the app with four sample decks and some study history so 
 | Command | What it runs |
 |---|---|
 | `./gradlew test` | Unit tests on your computer: spaced-repetition maths, deck share format, local-day calculation, QR encode and scan (including Arabic text) |
-| `./gradlew connectedAndroidTest` | Database tests on an emulator or phone: saving, editing, and deleting decks and cards |
+| `./gradlew connectedAndroidTest` | Tests on an emulator or phone: saving, editing, and deleting decks and cards in the database, and posting the daily reminder notification |
 
 ## Structure
 ```

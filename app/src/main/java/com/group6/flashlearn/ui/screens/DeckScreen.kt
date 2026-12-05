@@ -1,6 +1,12 @@
 package com.group6.flashlearn.ui.screens
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +91,17 @@ fun DeckScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var editingDeck by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
+    var exportMenu by remember { mutableStateOf(false) }
+
+    // Opens the system "save file" screen (ACTION_CREATE_DOCUMENT), then writes the deck text there.
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)!!.use { it.write(vm.exportText(deckId).toByteArray()) }
+            }.isSuccess
+            Toast.makeText(context, if (saved) "Deck saved" else "Couldn't save the file", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -97,14 +114,24 @@ fun DeckScreen(
                 actions = {
                     IconButton(onClick = { editingDeck = true }) { Icon(Icons.Filled.Edit, "Edit deck") }
                     IconButton(onClick = { showQr = true }) { Icon(Icons.Filled.QrCode, "Deck QR code") }
-                    IconButton(onClick = {
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "FlashLearn deck: ${deck.name}")
-                            putExtra(Intent.EXTRA_TEXT, vm.exportText(deckId))
+                    Box {
+                        IconButton(onClick = { exportMenu = true }) { Icon(Icons.Filled.Share, "Export deck") }
+                        DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
+                            DropdownMenuItem(text = { Text("Share as text") }, onClick = {
+                                exportMenu = false
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "FlashLearn deck: ${deck.name}")
+                                    putExtra(Intent.EXTRA_TEXT, vm.exportText(deckId))
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share deck"))
+                            })
+                            DropdownMenuItem(text = { Text("Save as file") }, onClick = {
+                                exportMenu = false
+                                saveFile.launch(deck.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "deck" } + ".txt")
+                            })
                         }
-                        context.startActivity(Intent.createChooser(send, "Share deck"))
-                    }) { Icon(Icons.Filled.Share, "Export deck") }
+                    }
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete deck") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

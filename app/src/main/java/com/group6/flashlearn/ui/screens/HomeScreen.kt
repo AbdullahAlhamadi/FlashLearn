@@ -1,6 +1,8 @@
 package com.group6.flashlearn.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -308,6 +310,16 @@ private fun ImportDeckDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) 
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var pasted by remember { mutableStateOf("") }
+    // Opens the system file picker (ACTION_OPEN_DOCUMENT) for a deck saved with "Save as file".
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+            }.getOrNull()
+            if (text != null) onImport(text)
+            else Toast.makeText(context, "Couldn't read that file", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -317,11 +329,12 @@ private fun ImportDeckDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) 
                 TabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Scan QR") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Paste text") })
+                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("File") })
                 }
                 Spacer(Modifier.height(12.dp))
                 if (tab == 0) {
                     Text(
-                        "Scan a deck's QR code (shown via Share → QR code on another device) to import it here.",
+                        "Scan the QR code of a deck on another device (the QR icon on its deck screen) to import it here.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -336,6 +349,14 @@ private fun ImportDeckDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) 
                                 Toast.makeText(context, "Couldn't scan a code", Toast.LENGTH_SHORT).show()
                             }
                     }) { Text("Open scanner") }
+                } else if (tab == 2) {
+                    Text(
+                        "Open a deck file saved with Share → Save as file.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { openFile.launch(arrayOf("text/*")) }) { Text("Choose file") }
                 } else {
                     OutlinedTextField(
                         pasted,
