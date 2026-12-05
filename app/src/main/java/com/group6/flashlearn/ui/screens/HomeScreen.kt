@@ -1,5 +1,7 @@
 package com.group6.flashlearn.ui.screens
 
+import androidx.compose.material.icons.outlined.Settings
+import com.group6.flashlearn.ui.components.GlassIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +74,6 @@ import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLLinearProgress
 import com.group6.flashlearn.ui.components.GlassCard
 import com.group6.flashlearn.ui.components.LocalBottomBarClearance
-import com.group6.flashlearn.ui.components.ProfileAvatarButton
 import com.group6.flashlearn.ui.components.ProgressRingTile
 import com.group6.flashlearn.ui.components.ScreenTitle
 import com.group6.flashlearn.ui.components.SearchField
@@ -131,7 +132,7 @@ data class HomeUiState(
 sealed interface HomeEvent {
     data class OpenDeck(val id: Long) : HomeEvent
     data object StudyAll : HomeEvent
-    data object OpenProfile : HomeEvent
+    data object OpenSettings : HomeEvent
     data object OpenPersonalInfo : HomeEvent
     data object SeeAllDecks : HomeEvent
     data class QueryChange(val query: String) : HomeEvent
@@ -148,7 +149,7 @@ fun HomeRoute(
     profileVm: ProfileViewModel,
     onOpenDeck: (Long) -> Unit,
     onStudyAll: () -> Unit,
-    onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenPersonalInfo: () -> Unit,
     onSeeAllDecks: () -> Unit,
 ) {
@@ -180,7 +181,7 @@ fun HomeRoute(
         when (event) {
             is HomeEvent.OpenDeck -> onOpenDeck(event.id)
             HomeEvent.StudyAll -> onStudyAll()
-            HomeEvent.OpenProfile -> onOpenProfile()
+            HomeEvent.OpenSettings -> onOpenSettings()
             HomeEvent.OpenPersonalInfo -> onOpenPersonalInfo()
             HomeEvent.SeeAllDecks -> onSeeAllDecks()
             is HomeEvent.QueryChange -> query = event.query
@@ -237,11 +238,7 @@ fun HomeScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
                     title = greetingTitle(state.hour, state.profile.firstName),
                     subtitle = state.dateText.ifEmpty { null },
                     actions = {
-                        ProfileAvatarButton(
-                            name = state.profile.name,
-                            level = state.level,
-                            onClick = { onEvent(HomeEvent.OpenProfile) },
-                        )
+                        GlassIconButton(Icons.Outlined.Settings, "Settings", { onEvent(HomeEvent.OpenSettings) })
                     },
                     below = if (state.profileLoaded && !hasName) {
                         {

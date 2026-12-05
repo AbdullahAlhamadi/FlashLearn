@@ -1,5 +1,7 @@
 package com.group6.flashlearn.ui.screens
 
+import com.group6.flashlearn.ui.components.LocalBottomBarClearance
+import com.group6.flashlearn.ui.components.ScreenTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -24,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -51,9 +52,7 @@ import com.group6.flashlearn.ui.components.BadgeIcon
 import com.group6.flashlearn.ui.components.BadgeUi
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
-import com.group6.flashlearn.ui.components.FLTopBar
 import com.group6.flashlearn.ui.components.LevelCard
-import com.group6.flashlearn.ui.components.NavIcon
 import com.group6.flashlearn.ui.components.ProfileAvatar
 import com.group6.flashlearn.ui.components.SectionHeader
 import com.group6.flashlearn.ui.components.StatTile
@@ -81,14 +80,13 @@ data class ProfileUiState(
 )
 
 sealed interface ProfileEvent {
-    data object Back : ProfileEvent
     data object EditPersonalInfo : ProfileEvent
 }
 
 // ---------- Route (stateful) ----------
 
 @Composable
-fun ProfileRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
+fun ProfileRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onEdit: () -> Unit) {
     val profile by profileVm.profile.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val since = remember(vm.logs.size) {
@@ -111,7 +109,6 @@ fun ProfileRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onBack: () -> 
     )
     ProfileScreen(state) { event ->
         when (event) {
-            ProfileEvent.Back -> onBack()
             ProfileEvent.EditPersonalInfo -> onEdit()
         }
     }
@@ -124,21 +121,26 @@ fun ProfileScreen(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
     var openBadge by remember { mutableStateOf<BadgeUi?>(null) }
     val unlocked = state.badges.count { it.unlocked }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            FLTopBar("Profile", NavIcon.Back, { onEvent(ProfileEvent.Back) }) {
-                GlassIconButton(Icons.Outlined.Edit, "Edit personal info", { onEvent(ProfileEvent.EditPersonalInfo) })
-            }
-        },
-    ) { padding ->
+    run {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.sm, bottom = Spacing.xl),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Spacing.screen,
+                end = Spacing.screen,
+                top = Spacing.lg,
+                bottom = LocalBottomBarClearance.current,
+            ),
             verticalArrangement = Arrangement.spacedBy(Spacing.xl),
         ) {
+            item {
+                ScreenTitle(
+                    "Profile",
+                    "Your level, streak and badges",
+                    actions = {
+                        GlassIconButton(Icons.Outlined.Edit, "Edit personal info", { onEvent(ProfileEvent.EditPersonalInfo) })
+                    },
+                )
+            }
             item { ProfileHeader(state) { onEvent(ProfileEvent.EditPersonalInfo) } }
             item { LevelCard(state.level, state.xpIntoLevel, state.xpPerLevel) }
             item {

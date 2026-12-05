@@ -23,8 +23,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // After a rotation the intent was already handled, so only read it on a fresh start.
-        if (savedInstanceState == null) incoming = IncomingIntent.parse(this, intent)
+        // After a rotation, or when reopened from Recents, the intent was already handled.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) incoming = IncomingIntent.parse(this, intent)
         setContent {
             val vm: FlashViewModel = viewModel()
             // Room loads in well under a second; until then the window background shows.

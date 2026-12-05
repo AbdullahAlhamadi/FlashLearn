@@ -1,5 +1,7 @@
 package com.group6.flashlearn.ui
 
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,7 +64,7 @@ import kotlinx.coroutines.launch
 private val tabs = listOf(
     GlassBarItem("home", "Decks", Icons.Outlined.Style, Icons.Rounded.Style),
     GlassBarItem("progress", "Progress", Icons.Outlined.Insights, Icons.Rounded.Insights),
-    GlassBarItem("settings", "Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
+    GlassBarItem("profile", "Profile", Icons.Outlined.Person, Icons.Rounded.Person),
 )
 
 @Composable
@@ -133,7 +135,7 @@ fun FlashLearnApp(
                     profileVm = profileVm,
                     onOpenDeck = { nav.navigate("deck/$it") },
                     onStudyAll = { nav.navigate("study/-1") },
-                    onOpenProfile = { nav.navigate("profile") },
+                    onOpenSettings = { nav.navigate("settings") },
                     onOpenPersonalInfo = { nav.navigate("personal_info") },
                     onSeeAllDecks = { nav.navigate("decks") },
                 )
@@ -168,13 +170,12 @@ fun FlashLearnApp(
             }
             composable("progress") { ProgressRoute(vm) }
             composable("settings") {
-                SettingsRoute(vm, profileVm, onOpenPersonalInfo = { nav.navigate("personal_info") })
+                SettingsRoute(vm, profileVm, onBack = { nav.popBackStack() }, onOpenPersonalInfo = { nav.navigate("personal_info") })
             }
             composable("profile") {
                 ProfileRoute(
                     vm = vm,
                     profileVm = profileVm,
-                    onBack = { nav.popBackStack() },
                     onEdit = { nav.navigate("personal_info") },
                 )
             }

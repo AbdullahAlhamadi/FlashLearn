@@ -1,5 +1,8 @@
 package com.group6.flashlearn.ui.screens
 
+import com.group6.flashlearn.ui.components.NavIcon
+import com.group6.flashlearn.ui.components.FLTopBar
+import androidx.compose.material3.Scaffold
 import com.group6.flashlearn.ui.theme.FlashTheme
 import android.Manifest
 import android.app.ActivityManager
@@ -106,6 +109,7 @@ data class SettingsUiState(
 )
 
 sealed interface SettingsEvent {
+    data object Back : SettingsEvent
     data object OpenPersonalInfo : SettingsEvent
     data class SetTheme(val mode: ThemeMode) : SettingsEvent
     data class SetDailyGoal(val goal: Int) : SettingsEvent
@@ -120,7 +124,7 @@ sealed interface SettingsEvent {
 // ---------- Route (stateful) ----------
 
 @Composable
-fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onOpenPersonalInfo: () -> Unit) {
+fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onBack: () -> Unit, onOpenPersonalInfo: () -> Unit) {
     val context = LocalContext.current
     val profile by profileVm.profile.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -150,6 +154,7 @@ fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onOpenPersona
 
     SettingsScreen(state) { event ->
         when (event) {
+            SettingsEvent.Back -> onBack()
             SettingsEvent.OpenPersonalInfo -> onOpenPersonalInfo()
             is SettingsEvent.SetTheme -> vm.themeMode = event.mode
             is SettingsEvent.SetDailyGoal -> vm.dailyGoal = event.goal
@@ -181,17 +186,22 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
     var showTimerMode by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
 
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { FLTopBar("Settings", NavIcon.Back, { onEvent(SettingsEvent.Back) }) },
+    ) { padding ->
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
         contentPadding = PaddingValues(
             start = Spacing.screen,
             end = Spacing.screen,
-            top = Spacing.lg,
-            bottom = LocalBottomBarClearance.current,
+            top = Spacing.sm,
+            bottom = Spacing.xl,
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        item { ScreenTitle("Settings", "Your profile, study and reminder options") }
 
         item { SettingsHeader("Personal info") }
         item {
@@ -356,6 +366,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
                 }
             }
         }
+    }
     }
 
     if (showGoal) {
