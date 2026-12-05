@@ -320,7 +320,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
-                        painterResource(R.drawable.ic_launcher),
+                        painterResource(R.drawable.ic_app_logo),
                         contentDescription = null,
                         modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.medium),
                     )
