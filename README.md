@@ -6,7 +6,7 @@ An offline flashcard and quiz app for Android, written in Kotlin with Jetpack Co
 
 | Name | Student ID | GitHub |
 |---|---|---|
-| | | |
+| Abdullah Abdulaziz Alhamadi | 2240003012 | |
 | | | |
 | | | |
 | | | |
