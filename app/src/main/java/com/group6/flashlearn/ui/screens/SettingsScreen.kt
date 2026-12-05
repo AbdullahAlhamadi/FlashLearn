@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.AvTimer
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -69,6 +71,7 @@ import com.group6.flashlearn.data.ThemeMode
 import com.group6.flashlearn.profile.ProfileViewModel
 import com.group6.flashlearn.profile.UserProfile
 import com.group6.flashlearn.settings.AppPrefs
+import com.group6.flashlearn.settings.QuizTimerMode
 import com.group6.flashlearn.ui.components.LocalBottomBarClearance
 import com.group6.flashlearn.ui.components.ScreenTitle
 import com.group6.flashlearn.ui.components.SectionHeader
@@ -90,6 +93,8 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dailyGoal: Int = 20,
     val timedQuizzes: Boolean = false,
+    val quizSeconds: Int = 20,
+    val quizTimerMode: QuizTimerMode = QuizTimerMode.PER_QUESTION,
     val reminderOn: Boolean = true,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
@@ -103,6 +108,8 @@ sealed interface SettingsEvent {
     data class SetTheme(val mode: ThemeMode) : SettingsEvent
     data class SetDailyGoal(val goal: Int) : SettingsEvent
     data class SetTimedQuizzes(val on: Boolean) : SettingsEvent
+    data class SetQuizSeconds(val seconds: Int) : SettingsEvent
+    data class SetQuizTimerMode(val mode: QuizTimerMode) : SettingsEvent
     data class SetReminder(val on: Boolean) : SettingsEvent
     data class SetReminderTime(val hour: Int, val minute: Int) : SettingsEvent
 }
@@ -129,6 +136,8 @@ fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onOpenPersona
         themeMode = vm.themeMode,
         dailyGoal = vm.dailyGoal,
         timedQuizzes = vm.timedQuizzes,
+        quizSeconds = vm.quizSeconds,
+        quizTimerMode = vm.quizTimerMode,
         reminderOn = vm.reminderOn,
         reminderHour = vm.reminderHour,
         reminderMinute = vm.reminderMinute,
@@ -142,6 +151,8 @@ fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onOpenPersona
             is SettingsEvent.SetTheme -> vm.themeMode = event.mode
             is SettingsEvent.SetDailyGoal -> vm.dailyGoal = event.goal
             is SettingsEvent.SetTimedQuizzes -> vm.timedQuizzes = event.on
+            is SettingsEvent.SetQuizSeconds -> vm.quizSeconds = event.seconds
+            is SettingsEvent.SetQuizTimerMode -> vm.quizTimerMode = event.mode
             is SettingsEvent.SetReminder -> {
                 vm.reminderOn = event.on
                 if (event.on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -160,6 +171,8 @@ fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onOpenPersona
 fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
     var showGoal by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
+    var showQuizSeconds by remember { mutableStateOf(false) }
+    var showTimerMode by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -246,7 +259,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
                 SettingsRow(
                     icon = Icons.Outlined.Timer,
                     title = "Timed quizzes",
-                    subtitle = "Add a countdown to each question",
+                    subtitle = if (state.timedQuizzes) "On" else "Add a countdown to quizzes",
                     modifier = Modifier.toggleable(
                         value = state.timedQuizzes,
                         role = Role.Switch,
@@ -254,6 +267,23 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
                     ),
                 ) {
                     Switch(checked = state.timedQuizzes, onCheckedChange = null)
+                }
+                // The timer options only matter while timed quizzes are on.
+                if (state.timedQuizzes) {
+                    FLDivider(Modifier.padding(start = 56.dp))
+                    SettingsRow(
+                        icon = Icons.Outlined.AvTimer,
+                        title = "Timer",
+                        subtitle = state.quizTimerMode.label,
+                        modifier = Modifier.clickable(onClickLabel = "Change timer type") { showTimerMode = true },
+                    )
+                    FLDivider(Modifier.padding(start = 56.dp))
+                    SettingsRow(
+                        icon = Icons.Outlined.HourglassEmpty,
+                        title = "Time per question",
+                        subtitle = quizSecondsText(state.quizSeconds, state.quizTimerMode),
+                        modifier = Modifier.clickable(onClickLabel = "Change time per question") { showQuizSeconds = true },
+                    )
                 }
             }
         }
@@ -298,7 +328,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
                     Column {
                         Text("FlashLearn", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Version 1.0 · CS 526 Group 6",
+                            "Version 1.0",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -343,6 +373,33 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
         )
     }
 
+    if (showTimerMode) {
+        var choice by remember { mutableStateOf(state.quizTimerMode) }
+        OptionDialog(
+            title = "Timer",
+            options = QuizTimerMode.entries,
+            selected = choice,
+            onSelect = { choice = it },
+            label = { it.label },
+            description = { it.description },
+            onSave = { onEvent(SettingsEvent.SetQuizTimerMode(choice)); showTimerMode = false },
+            onDismiss = { showTimerMode = false },
+        )
+    }
+
+    if (showQuizSeconds) {
+        var choice by remember { mutableIntStateOf(state.quizSeconds) }
+        OptionDialog(
+            title = "Time per question",
+            options = AppPrefs.QUIZ_SECONDS_OPTIONS,
+            selected = choice,
+            onSelect = { choice = it },
+            label = { "$it seconds" },
+            onSave = { onEvent(SettingsEvent.SetQuizSeconds(choice)); showQuizSeconds = false },
+            onDismiss = { showQuizSeconds = false },
+        )
+    }
+
     if (showTime) {
         val timeState = rememberTimePickerState(
             initialHour = state.reminderHour,
@@ -375,6 +432,62 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
             },
         )
     }
+}
+
+private fun quizSecondsText(seconds: Int, mode: QuizTimerMode) = when (mode) {
+    QuizTimerMode.PER_QUESTION -> "$seconds seconds"
+    QuizTimerMode.WHOLE_QUIZ -> "$seconds seconds, added up for the whole quiz"
+}
+
+/** Single-choice dialog styled like the Daily goal picker. */
+@Composable
+private fun <T> OptionDialog(
+    title: String,
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: (T) -> String,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+    description: ((T) -> String)? = null,
+) {
+    AlertDialog(
+        modifier = Modifier.glassDialog(),
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surface,
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                options.forEach { option ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .selectable(selected = option == selected, role = Role.RadioButton) { onSelect(option) }
+                            .padding(vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = option == selected, onClick = null)
+                        Spacer(Modifier.width(Spacing.md))
+                        Column {
+                            Text(label(option), style = MaterialTheme.typography.bodyLarge)
+                            if (description != null) {
+                                Text(
+                                    description(option),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { FLButton("Save", onSave, style = FLButtonStyle.Text, primary = false) },
+        dismissButton = { FLButton("Cancel", onDismiss, style = FLButtonStyle.Text, primary = false) },
+    )
 }
 
 /** Section title; 24dp above plus the list's 8dp gap gives 32dp between sections. */
@@ -425,6 +538,17 @@ private fun SettingsWithNamePreview() {
 @Composable
 private fun SettingsNoNamePreview() {
     PreviewTheme { SettingsScreen(PreviewData.settings(PreviewData.emptyProfile), onEvent = {}) }
+}
+
+@PreviewLightDark
+@Composable
+private fun SettingsTimedQuizPreview() {
+    PreviewTheme {
+        SettingsScreen(
+            PreviewData.settings(PreviewData.profile).copy(timedQuizzes = true, quizTimerMode = QuizTimerMode.WHOLE_QUIZ),
+            onEvent = {},
+        )
+    }
 }
 
 @Preview(name = "Settings 200% font", fontScale = 2f)

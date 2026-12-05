@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.group6.flashlearn.FlashViewModel
+import com.group6.flashlearn.settings.QuizTimerMode
 import com.group6.flashlearn.ui.components.EmptyState
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
@@ -102,7 +103,9 @@ fun buildQuiz(cards: List<FlashCard>, size: Int = 8): List<Question> {
 
 private fun normalize(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
-private const val SECONDS_PER_QUESTION = 20
+/** "45s" under a minute, otherwise "2:05". */
+private fun formatTimeLeft(seconds: Int) =
+    if (seconds < 60) "${seconds}s" else "%d:%02d".format(seconds / 60, seconds % 60)
 
 private fun Question.correctText() = when (this) {
     is MultipleChoice -> options[answer]
@@ -122,6 +125,8 @@ private fun Question.typeLabel() = when (this) {
 fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
     val deckName = vm.deck(deckId)?.name ?: "Quiz"
     val timed = vm.timedQuizzes
+    val secondsPerQuestion = vm.quizSeconds
+    val wholeQuiz = vm.quizTimerMode == QuizTimerMode.WHOLE_QUIZ
     val haptics = LocalHapticFeedback.current
     var round by remember { mutableIntStateOf(0) }
     val questions = remember(round) { buildQuiz(vm.cardsOf(deckId)) }
@@ -133,7 +138,10 @@ fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
     var timedOut by remember(round) { mutableStateOf(false) }
     var chosen by remember(round) { mutableIntStateOf(-1) }      // MCQ option, or 0/1 for True/False
     var typed by remember(round) { mutableStateOf("") }
-    var timeLeft by remember(round) { mutableIntStateOf(SECONDS_PER_QUESTION) }
+    var timeLeft by remember(round) {
+        mutableIntStateOf(if (wholeQuiz) secondsPerQuestion * questions.size else secondsPerQuestion)
+    }
+    var quizTimeUp by remember(round) { mutableStateOf(false) }   // whole-quiz countdown reached zero
     var finished by remember(round) { mutableStateOf(false) }
     val mistakes = remember(round) { mutableStateListOf<Question>() }
 
@@ -147,7 +155,12 @@ fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
     }
 
     fun next() {
-        if (index == questions.lastIndex) {
+        if (quizTimeUp) {
+            // Out of time for the whole quiz: the questions not reached count as missed.
+            mistakes.addAll(questions.drop(index + 1))
+            finished = true
+            vm.recordQuiz(deckId, score, questions.size)
+        } else if (index == questions.lastIndex) {
             finished = true
             vm.recordQuiz(deckId, score, questions.size)
         } else {
@@ -159,14 +172,16 @@ fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
         }
     }
 
-    // Optional countdown (Settings → Timed quizzes); restarts for every question.
-    LaunchedEffect(round, index, answered, finished, timed) {
+    // Optional countdown (Settings → Timed quizzes). Per question it restarts for every question;
+    // for the whole quiz it keeps going across questions and pauses while feedback is shown.
+    LaunchedEffect(round, index, answered, finished, timed, wholeQuiz) {
         if (!timed || answered || finished || questions.isEmpty()) return@LaunchedEffect
-        timeLeft = SECONDS_PER_QUESTION
+        if (!wholeQuiz) timeLeft = secondsPerQuestion
         while (timeLeft > 0) {
             delay(1000)
             timeLeft--
         }
+        if (wholeQuiz) quizTimeUp = true
         submit(false, outOfTime = true)
     }
 
@@ -177,7 +192,7 @@ fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
                 if (timed && !finished && questions.isNotEmpty()) {
                     val urgent = timeLeft <= 5 && !answered
                     StatusChip(
-                        "${timeLeft}s",
+                        formatTimeLeft(timeLeft),
                         icon = Icons.Outlined.Timer,
                         container = if (urgent) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                         content = if (urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -241,7 +256,7 @@ fun QuizScreen(vm: FlashViewModel, deckId: Long, onExit: () -> Unit) {
                             correct = wasCorrect,
                             timedOut = timedOut,
                             correctAnswer = q.correctText(),
-                            last = index == questions.lastIndex,
+                            last = index == questions.lastIndex || quizTimeUp,
                             onNext = { next() },
                         )
                     }

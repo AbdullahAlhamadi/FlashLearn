@@ -23,6 +23,7 @@ import com.group6.flashlearn.data.ThemeMode
 import com.group6.flashlearn.data.db.UserStateEntity
 import com.group6.flashlearn.notifications.ReminderScheduler
 import com.group6.flashlearn.settings.AppPrefs
+import com.group6.flashlearn.settings.QuizTimerMode
 import kotlinx.coroutines.launch
 
 /**
@@ -84,6 +85,23 @@ class FlashViewModel(application: Application) : AndroidViewModel(application) {
         set(value) {
             timedQuizzesState.value = value
             prefs.timedQuizzes = value
+        }
+
+    private val quizSecondsState = mutableIntStateOf(prefs.quizSeconds)
+    /** Seconds per question; in whole-quiz mode the total is this times the number of questions. */
+    var quizSeconds: Int
+        get() = quizSecondsState.intValue
+        set(value) {
+            quizSecondsState.intValue = value
+            prefs.quizSeconds = value
+        }
+
+    private val quizTimerModeState = mutableStateOf(prefs.quizTimerMode)
+    var quizTimerMode: QuizTimerMode
+        get() = quizTimerModeState.value
+        set(value) {
+            quizTimerModeState.value = value
+            prefs.quizTimerMode = value
         }
 
     var reminderHour by mutableIntStateOf(prefs.reminderHour)
