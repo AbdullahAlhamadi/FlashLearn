@@ -1,5 +1,6 @@
 package com.group6.flashlearn.ui.screens
 
+import com.group6.flashlearn.ui.theme.FlashTheme
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
@@ -80,10 +82,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.group6.flashlearn.FlashViewModel
+import com.group6.flashlearn.ui.components.GlassIconButton
+import com.group6.flashlearn.ui.components.glassDialog
 import com.group6.flashlearn.ui.components.EmptyState
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
-import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.GlassCard
 import com.group6.flashlearn.ui.components.FLTopBar
 import com.group6.flashlearn.ui.components.NavIcon
 import com.group6.flashlearn.ui.components.SectionHeader
@@ -166,21 +170,17 @@ fun DeckScreen(
                     onNav = { selected.clear() },
                     navDescription = "Cancel selection",
                 ) {
-                    IconButton(onClick = { deleteWithUndo(cards.filter { it.id in selected }) }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Delete selected cards")
-                    }
+                    GlassIconButton(Icons.Outlined.Delete, "Delete selected cards", { deleteWithUndo(cards.filter { it.id in selected }) })
                 }
             } else {
                 FLTopBar(title = deck.name, navIcon = NavIcon.Back, onNav = onBack) {
                     Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Outlined.MoreVert, contentDescription = "Deck options")
-                        }
+                        GlassIconButton(Icons.Outlined.MoreVert, "Deck options", { menuOpen = true })
                         DropdownMenu(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
-                            shape = MaterialTheme.shapes.medium,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = MaterialTheme.shapes.large,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ) {
                             MenuItem("Edit deck", Icons.Outlined.Edit) { menuOpen = false; editingDeck = true }
                             MenuItem("Share as text", Icons.Outlined.Share) {
@@ -216,9 +216,11 @@ fun DeckScreen(
                     },
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                     text = { Text("Add card", style = MaterialTheme.typography.labelLarge) },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = Spacing.xs, pressedElevation = Spacing.xs),
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    // Flat like every other glass-era surface: no shadow.
+                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                 )
             }
         },
@@ -268,7 +270,7 @@ fun DeckScreen(
                     )
                 }
             }
-            item(key = "cards-header") { SectionHeader("Cards · ${cards.size}", Modifier.padding(top = Spacing.md)) }
+            item(key = "cards-header") { SectionHeader("Cards", Modifier.padding(top = Spacing.lg), count = cards.size) }
             if (cards.isEmpty()) {
                 item(key = "empty") {
                     EmptyState(
@@ -327,9 +329,10 @@ fun DeckScreen(
 
     if (confirmDelete) {
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+            modifier = Modifier.glassDialog(),
+            shape = MaterialTheme.shapes.large,
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.extraLarge,
+            onDismissRequest = { confirmDelete = false },
             tonalElevation = 0.dp,
             icon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Delete deck?", style = MaterialTheme.typography.titleLarge) },
@@ -406,7 +409,7 @@ private fun CardRow(
     onDelete: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    FLCard(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .semantics {
@@ -443,7 +446,7 @@ private fun CardRow(
             }
             if (selected) {
                 Spacer(Modifier.width(Spacing.sm))
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = scheme.primary)
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = FlashTheme.colors.link)
             } else if (selecting) {
                 Spacer(Modifier.width(Spacing.sm))
                 Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = scheme.outline)
@@ -459,9 +462,10 @@ private fun QrDialog(text: String, onDismiss: () -> Unit) {
     }
     val bitmap = result?.getOrNull()
     AlertDialog(
-        onDismissRequest = onDismiss,
+        modifier = Modifier.glassDialog(),
+        shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.extraLarge,
+        onDismissRequest = onDismiss,
         title = { Text("Scan to import", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {

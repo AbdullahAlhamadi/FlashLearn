@@ -40,6 +40,7 @@ import com.group6.flashlearn.profile.Gender
 import com.group6.flashlearn.profile.ProfileRules
 import com.group6.flashlearn.profile.ProfileViewModel
 import com.group6.flashlearn.profile.UserProfile
+import com.group6.flashlearn.ui.components.glassDialog
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
 import com.group6.flashlearn.ui.components.FLTextField
@@ -209,6 +210,9 @@ fun PersonalInfoScreen(state: PersonalInfoUiState, onEvent: (PersonalInfoEvent) 
 
     if (state.showDiscardDialog) {
         AlertDialog(
+            modifier = Modifier.glassDialog(),
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.surface,
             onDismissRequest = { onEvent(PersonalInfoEvent.KeepEditing) },
             title = { Text("Discard changes?") },
             text = { Text("Your changes to your personal info won't be saved.") },

@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -132,7 +133,7 @@ fun FLButton(
             shape = CircleShape,
             contentPadding = padding,
             border = BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor ?: scheme.primary),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor ?: FlashTheme.colors.link),
             content = content,
         )
         FLButtonStyle.Text -> TextButton(
@@ -141,48 +142,9 @@ fun FLButton(
             enabled = enabled,
             shape = CircleShape,
             contentPadding = padding,
-            colors = ButtonDefaults.textButtonColors(contentColor = contentColor ?: scheme.primary),
+            colors = ButtonDefaults.textButtonColors(contentColor = contentColor ?: FlashTheme.colors.link),
             content = content,
         )
-    }
-}
-
-// ---------- Cards ----------
-
-/**
- * Flat card: `surface` on `background`, no shadow. In dark mode it gets a 1dp border so it separates
- * from the background.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun FLCard(
-    modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.large,
-    color: Color = MaterialTheme.colorScheme.surface,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    border: Boolean = true,
-    onClick: (() -> Unit)? = null,
-    onLongClick: (() -> Unit)? = null,
-    onClickLabel: String? = null,
-    padding: PaddingValues = PaddingValues(Spacing.lg),
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val borderColor = FlashTheme.colors.cardBorder
-    val clickable = if (onClick != null || onLongClick != null) {
-        Modifier.combinedClickable(
-            onClickLabel = onClickLabel,
-            onClick = { onClick?.invoke() },
-            onLongClick = onLongClick,
-        )
-    } else Modifier
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = color,
-        contentColor = contentColor,
-        border = if (border && borderColor != null && color == MaterialTheme.colorScheme.surface) BorderStroke(1.dp, borderColor) else null,
-    ) {
-        Column(clickable.padding(padding), content = content)
     }
 }
 
@@ -207,7 +169,14 @@ fun DeckAvatar(name: String, tone: DeckTone, modifier: Modifier = Modifier, size
             .background(tone.container),
         contentAlignment = Alignment.Center,
     ) {
-        Text(deckInitials(name), color = tone.color, style = MaterialTheme.typography.labelLarge)
+        // Sized from the box (not the font scale) so the letters always fit inside it.
+        val fontSize = with(LocalDensity.current) { (size * 0.36f).toSp() }
+        Text(
+            deckInitials(name),
+            color = tone.color,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = fontSize, lineHeight = fontSize),
+            maxLines = 1,
+        )
     }
 }
 
@@ -221,7 +190,7 @@ fun DeckRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FLCard(modifier = modifier.fillMaxWidth(), onClick = onClick, onClickLabel = "Open deck") {
+    GlassCard(modifier = modifier.fillMaxWidth(), onClick = onClick, onClickLabel = "Open deck") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DeckAvatar(name, tone)
             Spacer(Modifier.width(Spacing.md))
@@ -251,17 +220,16 @@ fun StatTile(
     value: String,
     label: String,
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.surface,
+    color: Color? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     icon: ImageVector? = null,
     iconTint: Color = contentColor,
 ) {
-    FLCard(
+    GlassCard(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
         color = color,
         contentColor = contentColor,
-        padding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.md),
+        padding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.lg),
     ) {
         Row(
             Modifier
@@ -283,7 +251,7 @@ fun StatTile(
             label,
             modifier = Modifier.fillMaxWidth(),
             style = base.copy(fontSize = labelSize, lineHeight = labelSize * 1.33f),
-            color = if (color == MaterialTheme.colorScheme.surface) MaterialTheme.colorScheme.onSurfaceVariant else contentColor,
+            color = if (color == null) MaterialTheme.colorScheme.onSurfaceVariant else contentColor,
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
@@ -301,7 +269,7 @@ fun FLLinearProgress(
     progress: Float,
     modifier: Modifier = Modifier,
     height: Dp = Sizes.progressThin,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = FlashTheme.colors.link,
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     description: String? = null,
 ) {
@@ -336,7 +304,7 @@ fun ProgressRing(
     modifier: Modifier = Modifier,
     size: Dp = 72.dp,
     stroke: Dp = 8.dp,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = FlashTheme.colors.link,
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: @Composable () -> Unit = {},
 ) {
@@ -407,7 +375,7 @@ fun QuizOption(
     val (container, border, content) = when (state) {
         QuizOptionState.Correct -> Triple(ext.successContainer, ext.success, ext.onSuccessContainer)
         QuizOptionState.Wrong -> Triple(scheme.errorContainer, scheme.error, scheme.onErrorContainer)
-        else -> Triple(scheme.surface, scheme.outlineVariant, scheme.onSurface)
+        else -> Triple(glassFill(), FlashTheme.colors.hairline, scheme.onSurface)
     }
     val stateText = when (state) {
         QuizOptionState.Correct -> ", correct answer"
@@ -538,23 +506,6 @@ fun EmptyState(
     }
 }
 
-@Composable
-fun SectionHeader(
-    text: String,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable RowScope.() -> Unit)? = null,
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        trailing?.invoke(this)
-    }
-}
-
 /** Bottom sheet used for create/edit/import. Title on top, then [content]; the primary action goes last. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -568,6 +519,7 @@ fun FLBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
+        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
     ) {
@@ -585,14 +537,14 @@ fun FLBottomSheet(
     }
 }
 
-/** A 1dp line in `outlineVariant`. */
+/** A 1dp hairline, the same color as glass borders. */
 @Composable
 fun FLDivider(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant),
+            .background(FlashTheme.colors.hairline),
     )
 }
 

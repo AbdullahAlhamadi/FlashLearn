@@ -221,7 +221,7 @@ private fun FlipCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.98f else 1f, tween(120), label = "press")
-    val border = FlashTheme.colors.cardBorder
+    val border = FlashTheme.colors.hairline
 
     Box(
         modifier
@@ -232,7 +232,7 @@ private fun FlipCard(
             }
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surface)
-            .then(if (border != null) Modifier.border(1.dp, border, MaterialTheme.shapes.large) else Modifier)
+            .border(1.dp, border, MaterialTheme.shapes.large)
             .clickable(interactionSource = interaction, indication = null, onClick = onFlip)
             .semantics(mergeDescendants = true) {
                 contentDescription = if (revealed) "Answer: $back" else "Question: $front"

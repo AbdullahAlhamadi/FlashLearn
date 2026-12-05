@@ -1,5 +1,6 @@
 package com.group6.flashlearn.ui.components
 
+import com.group6.flashlearn.ui.theme.FlashTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -34,8 +35,8 @@ import com.group6.flashlearn.ui.theme.Sizes
 import com.group6.flashlearn.ui.theme.Spacing
 
 /**
- * Filled text field: `surfaceContainerHigh`, no underline, medium radius, and a primary border only
- * while focused. The label stays visible (it floats above the text once you type).
+ * Glass text field: translucent surface, no underline, 16dp radius, a hairline border, and a thicker
+ * link-colored border while focused. The label stays visible (it floats above the text once you type).
  */
 @Composable
 fun FLTextField(
@@ -56,8 +57,8 @@ fun FLTextField(
     val focused by interactionSource.collectIsFocusedAsState()
     val borderColor = when {
         isError -> MaterialTheme.colorScheme.error
-        focused -> MaterialTheme.colorScheme.primary
-        else -> Color.Transparent
+        focused -> FlashTheme.colors.link
+        else -> FlashTheme.colors.hairline
     }
     Column(modifier.fillMaxWidth()) {
         TextField(
@@ -67,7 +68,7 @@ fun FLTextField(
             // The focus/error border goes round the field only; helper text sits below it.
             modifier = Modifier
                 .fillMaxWidth()
-                .border(2.dp, borderColor, MaterialTheme.shapes.medium)
+                .border(if (isError || focused) 2.dp else 1.dp, borderColor, MaterialTheme.shapes.medium)
                 .then(if (isError && supportingText != null) Modifier.semantics { error(supportingText) } else Modifier),
             singleLine = singleLine,
             minLines = minLines,
@@ -96,15 +97,15 @@ fun FLTextField(
 
 @Composable
 private fun flFieldColors() = TextFieldDefaults.colors(
-    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    errorContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    focusedContainerColor = glassFill(),
+    unfocusedContainerColor = glassFill(),
+    disabledContainerColor = glassFill(),
+    errorContainerColor = glassFill(),
     focusedIndicatorColor = Color.Transparent,
     unfocusedIndicatorColor = Color.Transparent,
     disabledIndicatorColor = Color.Transparent,
     errorIndicatorColor = Color.Transparent,
-    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    focusedLabelColor = FlashTheme.colors.link,
     unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
     focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
     unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -114,7 +115,7 @@ private fun flFieldColors() = TextFieldDefaults.colors(
     unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
-/** Search field: same filled style, 48dp tall, search icon, and a clear button once there's text. */
+/** Search field: glass, 52dp tall, 24dp corners, search icon, and a clear button once there's text. */
 @Composable
 fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
@@ -131,8 +132,8 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = Sizes.searchField)
-            .border(2.dp, if (focused) MaterialTheme.colorScheme.primary else Color.Transparent, MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+            .border(if (focused) 2.dp else 1.dp, if (focused) FlashTheme.colors.link else FlashTheme.colors.hairline, MaterialTheme.shapes.large),
+        shape = MaterialTheme.shapes.large,
         textStyle = MaterialTheme.typography.bodyLarge,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         interactionSource = interaction,

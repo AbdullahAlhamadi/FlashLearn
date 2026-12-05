@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.profile.ProfileViewModel
 import com.group6.flashlearn.profile.UserProfile
+import com.group6.flashlearn.ui.components.GlassIconButton
 import com.group6.flashlearn.ui.components.BadgeCard
 import com.group6.flashlearn.ui.components.BadgeIcon
 import com.group6.flashlearn.ui.components.BadgeUi
@@ -127,9 +128,7 @@ fun ProfileScreen(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             FLTopBar("Profile", NavIcon.Back, { onEvent(ProfileEvent.Back) }) {
-                IconButton(onClick = { onEvent(ProfileEvent.EditPersonalInfo) }) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "Edit personal info")
-                }
+                GlassIconButton(Icons.Outlined.Edit, "Edit personal info", { onEvent(ProfileEvent.EditPersonalInfo) })
             }
         },
     ) { padding ->
@@ -154,8 +153,8 @@ fun ProfileScreen(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    SectionHeader("Badges · $unlocked of ${state.badges.size} unlocked")
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                    SectionHeader("Badges", countLabel = "$unlocked of ${state.badges.size} unlocked")
                     // At large font sizes two columns break words mid-way, so use one column.
                     val columns = if (LocalDensity.current.fontScale >= 1.5f) 1 else 2
                     state.badges.chunked(columns).forEach { pair ->
@@ -163,7 +162,7 @@ fun ProfileScreen(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
                             Modifier
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
                         ) {
                             pair.forEach { badge ->
                                 BadgeCard(badge, onClick = { openBadge = badge }, modifier = Modifier.weight(1f).fillMaxHeight())
@@ -238,7 +237,7 @@ private fun BadgeSheet(badge: BadgeUi, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 color = if (badge.unlocked) {
                     if (FlashTheme.isDark) FlashTheme.colors.success else FlashTheme.colors.onSuccessContainer
-                } else MaterialTheme.colorScheme.primary,
+                } else FlashTheme.colors.link,
             )
         }
     }

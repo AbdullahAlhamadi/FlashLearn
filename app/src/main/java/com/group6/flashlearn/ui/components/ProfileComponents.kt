@@ -1,6 +1,8 @@
 package com.group6.flashlearn.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -87,8 +89,7 @@ fun ProfileAvatar(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp,
         Box(
             Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .glass(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             val initials = profileInitials(name)
@@ -96,8 +97,8 @@ fun ProfileAvatar(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp,
                 Icon(
                     Icons.Rounded.Person,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(size * 0.6f),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(size * 0.5f),
                 )
             } else {
                 // Sized from the circle (not the font scale) so the letters always fit inside it.
@@ -105,7 +106,7 @@ fun ProfileAvatar(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp,
                 Text(
                     initials,
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = fontSize, lineHeight = fontSize),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
             }
@@ -134,14 +135,18 @@ fun ProfileAvatar(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp,
     }
 }
 
-/** The 40dp avatar in a 48dp touch target, as used in Home's top-right corner. */
+/** 52dp glass header button with the initials and level badge, as used at the top of Home. */
 @Composable
 fun ProfileAvatarButton(name: String, level: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(Sizes.touchTarget)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .size(Sizes.glassIconButton)
+            // Unbounded round ripple instead of a clip, so the level badge can sit on the edge.
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = false, radius = Sizes.glassIconButton / 2),
+                onClick = onClick,
+            )
             .clearAndSetSemantics {
                 contentDescription = "Profile, level $level"
                 role = Role.Button
@@ -149,84 +154,7 @@ fun ProfileAvatarButton(name: String, level: Int, onClick: () -> Unit, modifier:
             },
         contentAlignment = Alignment.Center,
     ) {
-        ProfileAvatar(name, size = 40.dp, level = level)
-    }
-}
-
-// ---------- Greeting ----------
-
-/**
- * Home header: greeting on the left; streak chip and avatar on the right.
- * When [subtitle] is null the second line is an "Add your name" link instead.
- */
-@Composable
-fun GreetingHeader(
-    title: String,
-    showAddName: Boolean,
-    name: String,
-    level: Int,
-    streak: Int,
-    onAvatarClick: () -> Unit,
-    onAddNameClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val largeText = LocalDensity.current.fontScale >= 1.5f
-    val text: @Composable (Modifier) -> Unit = { m ->
-        Column(m) {
-            // One line: shrinks from headlineMedium down to titleLarge size first, then ellipsizes.
-            // With large text it may wrap to two lines so the name is never cut off.
-            val big = MaterialTheme.typography.headlineMedium
-            val minSize = MaterialTheme.typography.titleLarge.fontSize
-            var fontSize by remember(title) { mutableStateOf(big.fontSize) }
-            Text(
-                title,
-                style = big.copy(fontSize = fontSize, lineHeight = fontSize * 1.29f),
-                maxLines = if (largeText) 2 else 1,
-                softWrap = largeText,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { r ->
-                    if (r.hasVisualOverflow && fontSize.value > minSize.value) fontSize = (fontSize.value - 1f).sp
-                },
-                modifier = Modifier.semantics { heading() },
-            )
-            if (showAddName) {
-                TextButton(
-                    onClick = onAddNameClick,
-                    contentPadding = PaddingValues(horizontal = 0.dp),
-                    modifier = Modifier.heightIn(min = Sizes.touchTarget),
-                ) {
-                    Text("Add your name", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-    }
-    val actions: @Composable () -> Unit = {
-        if (streak > 0) {
-            StatusChip(
-                text = "$streak",
-                icon = Icons.Rounded.LocalFireDepartment,
-                container = FlashTheme.colors.accentContainer,
-                content = FlashTheme.colors.onAccentContainer,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = "$streak-day streak" },
-            )
-            Spacer(Modifier.width(Spacing.xs))
-        }
-        ProfileAvatarButton(name = name, level = level, onClick = onAvatarClick)
-    }
-    if (largeText) {
-        // Large text: put the chip and avatar on their own row so the greeting gets the full width.
-        Column(modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                actions()
-            }
-            text(Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            text(Modifier.weight(1f))
-            Spacer(Modifier.width(Spacing.sm))
-            actions()
-        }
+        ProfileAvatar(name, size = Sizes.glassIconButton, level = level)
     }
 }
 
@@ -235,24 +163,22 @@ fun GreetingHeader(
 @Composable
 fun LevelCard(level: Int, xpIntoLevel: Int, xpPerLevel: Int, modifier: Modifier = Modifier) {
     val left = xpPerLevel - xpIntoLevel
-    FLCard(
+    GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .clearAndSetSemantics {
                 contentDescription = "Level $level, $xpIntoLevel of $xpPerLevel XP. $left XP to level ${level + 1}"
             },
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(FlashTheme.colors.accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("$level", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
+                Text("$level", style = MaterialTheme.typography.titleLarge, color = FlashTheme.colors.onAccent)
             }
             Spacer(Modifier.width(Spacing.lg))
             Column(Modifier.weight(1f)) {
@@ -260,12 +186,15 @@ fun LevelCard(level: Int, xpIntoLevel: Int, xpPerLevel: Int, modifier: Modifier 
                 Spacer(Modifier.height(Spacing.sm))
                 FLLinearProgress(
                     progress = xpIntoLevel.toFloat() / xpPerLevel,
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surface,
+                    color = FlashTheme.colors.link,
                 )
                 Spacer(Modifier.height(Spacing.sm))
                 Text("$xpIntoLevel / $xpPerLevel XP", style = MaterialTheme.typography.labelMedium)
-                Text("$left XP to Level ${level + 1}", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "$left XP to Level ${level + 1}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -318,7 +247,7 @@ fun BadgeIcon(badge: BadgeUi, size: Dp, modifier: Modifier = Modifier) {
 fun BadgeCard(badge: BadgeUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val unlocked = badge.unlocked
     val textColor = if (unlocked) FlashTheme.colors.onAccentContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    FLCard(
+    GlassCard(
         modifier = modifier.clearAndSetSemantics {
             contentDescription = badgeSpokenLabel(badge)
             role = Role.Button
@@ -381,21 +310,11 @@ private fun BadgeCardPreview() {
 
 @PreviewLightDark
 @Composable
-private fun GreetingHeaderPreview() {
+private fun ProfileAvatarButtonPreview() {
     PreviewTheme {
-        Column(Modifier.padding(Spacing.lg)) {
-            GreetingHeader("Good morning, Abdullah", false, "Abdullah Alhamadi", 3, 11, {}, {})
-            Spacer(Modifier.height(Spacing.lg))
-            GreetingHeader("Welcome to FlashLearn", true, "", 1, 0, {}, {})
+        Row(Modifier.padding(Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+            ProfileAvatarButton("Abdullah Alhamadi", level = 3, onClick = {})
+            ProfileAvatarButton("", level = 1, onClick = {})
         }
-    }
-}
-
-@Preview(name = "Greeting 200%", fontScale = 2f, widthDp = 360)
-@Composable
-private fun GreetingHeaderLargeFontPreview() {
-    PreviewTheme {
-        GreetingHeader("Good afternoon, Abdullah", false, "Abdullah Alhamadi", 3, 11, {}, {},
-            Modifier.padding(Spacing.lg))
     }
 }

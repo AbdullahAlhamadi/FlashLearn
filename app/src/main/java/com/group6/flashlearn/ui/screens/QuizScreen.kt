@@ -54,7 +54,7 @@ import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.ui.components.EmptyState
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
-import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.GlassCard
 import com.group6.flashlearn.ui.components.FLLinearProgress
 import com.group6.flashlearn.ui.components.FLTextField
 import com.group6.flashlearn.ui.components.FLTopBar
@@ -280,7 +280,7 @@ private fun QuestionBody(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FLCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(Spacing.xl)) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(Spacing.xl)) {
             StatusChip(q.typeLabel())
             Spacer(Modifier.height(Spacing.md))
             Text(q.prompt, style = MaterialTheme.typography.titleLarge)
@@ -406,7 +406,7 @@ private fun QuizResult(
                 progress = score.toFloat() / total,
                 size = 160.dp,
                 stroke = Spacing.md,
-                color = if (pct >= 70) ext.success else MaterialTheme.colorScheme.primary,
+                color = if (pct >= 70) ext.success else FlashTheme.colors.link,
             ) {
                 Text("$score/$total", style = MaterialTheme.typography.titleLarge)
             }
@@ -434,7 +434,7 @@ private fun QuizResult(
                 SectionHeader("Review mistakes")
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), modifier = Modifier.fillMaxWidth()) {
                     mistakes.forEach { q ->
-                        FLCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+                        GlassCard(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
                             Text(q.prompt, style = MaterialTheme.typography.bodyLarge)
                             Spacer(Modifier.height(Spacing.xs))
                             Row(verticalAlignment = Alignment.CenterVertically) {

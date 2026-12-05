@@ -52,7 +52,7 @@ import com.group6.flashlearn.data.Deck
 import com.group6.flashlearn.ui.components.FLBottomSheet
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
-import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.GlassCard
 import com.group6.flashlearn.ui.components.FLTextField
 import com.group6.flashlearn.ui.theme.FlashTheme
 import com.group6.flashlearn.ui.theme.Sizes
@@ -199,7 +199,7 @@ fun ImportSheet(onDismiss: () -> Unit, onImport: (String) -> Boolean) {
 
     FLBottomSheet(onDismiss = onDismiss, title = "Import deck") {
         error?.let { message ->
-            FLCard(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
+            GlassCard(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.ErrorOutline, contentDescription = null)
                     Spacer(Modifier.width(Spacing.md))
@@ -245,7 +245,7 @@ fun ImportSheet(onDismiss: () -> Unit, onImport: (String) -> Boolean) {
 
 @Composable
 private fun ImportOption(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
-    FLCard(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,

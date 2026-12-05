@@ -1,5 +1,6 @@
 package com.group6.flashlearn.ui.screens
 
+import com.group6.flashlearn.ui.theme.FlashTheme
 import android.Manifest
 import android.os.Build
 import android.text.format.DateFormat
@@ -68,9 +69,13 @@ import com.group6.flashlearn.data.ThemeMode
 import com.group6.flashlearn.profile.ProfileViewModel
 import com.group6.flashlearn.profile.UserProfile
 import com.group6.flashlearn.settings.AppPrefs
+import com.group6.flashlearn.ui.components.LocalBottomBarClearance
+import com.group6.flashlearn.ui.components.ScreenTitle
+import com.group6.flashlearn.ui.components.SectionHeader
+import com.group6.flashlearn.ui.components.glassDialog
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
-import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.GlassCard
 import com.group6.flashlearn.ui.components.FLDivider
 import com.group6.flashlearn.ui.components.ProfileAvatar
 import com.group6.flashlearn.ui.preview.PreviewData
@@ -158,20 +163,19 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg, bottom = Spacing.xl),
+        contentPadding = PaddingValues(
+            start = Spacing.screen,
+            end = Spacing.screen,
+            top = Spacing.lg,
+            bottom = LocalBottomBarClearance.current,
+        ),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        item {
-            Text(
-                "Settings",
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.statusBarsPadding().semantics { heading() },
-            )
-        }
+        item { ScreenTitle("Settings", "Your profile, study and reminder options") }
 
         item { SettingsHeader("Personal info") }
         item {
-            FLCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
+            GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -181,13 +185,13 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
                         .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProfileAvatar(state.profile.name, size = 40.dp)
+                    ProfileAvatar(state.profile.name, size = 44.dp)
                     Spacer(Modifier.width(Spacing.lg))
                     Column(Modifier.weight(1f)) {
                         Text(
                             if (state.profile.hasName) state.profile.displayName else "Add your name",
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (state.profile.hasName) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                            color = if (state.profile.hasName) MaterialTheme.colorScheme.onSurface else FlashTheme.colors.link,
                         )
                         Text(
                             "Name, age, gender",
@@ -206,7 +210,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
 
         item { SettingsHeader("Appearance") }
         item {
-            FLCard(Modifier.fillMaxWidth().selectableGroup(), padding = PaddingValues(vertical = Spacing.xs)) {
+            GlassCard(Modifier.fillMaxWidth().selectableGroup(), padding = PaddingValues(vertical = Spacing.xs)) {
                 ThemeMode.entries.forEachIndexed { i, mode ->
                     if (i > 0) FLDivider(Modifier.padding(start = 56.dp))
                     val icon = when (mode) {
@@ -231,7 +235,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
 
         item { SettingsHeader("Study") }
         item {
-            FLCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
+            GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
                 SettingsRow(
                     icon = Icons.Outlined.Flag,
                     title = "Daily goal",
@@ -256,7 +260,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
 
         item { SettingsHeader("Notifications") }
         item {
-            FLCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
+            GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
                 SettingsRow(
                     icon = Icons.Outlined.Notifications,
                     title = "Daily reminder",
@@ -283,7 +287,7 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
 
         item { SettingsHeader("About") }
         item {
-            FLCard(Modifier.fillMaxWidth()) {
+            GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painterResource(R.drawable.ic_launcher),
@@ -307,6 +311,9 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
     if (showGoal) {
         var choice by remember { mutableIntStateOf(state.dailyGoal) }
         AlertDialog(
+            modifier = Modifier.glassDialog(),
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.surface,
             onDismissRequest = { showGoal = false },
             title = { Text("Daily goal") },
             text = {
@@ -343,6 +350,9 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
             is24Hour = state.is24Hour,
         )
         AlertDialog(
+            modifier = Modifier.glassDialog(),
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.surface,
             onDismissRequest = { showTime = false },
             title = { Text("Reminder time") },
             text = {
@@ -367,16 +377,10 @@ fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
     }
 }
 
+/** Section title; 24dp above plus the list's 8dp gap gives 32dp between sections. */
 @Composable
 private fun SettingsHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .padding(start = Spacing.xs, top = Spacing.lg, bottom = Spacing.xs)
-            .semantics { heading() },
-    )
+    SectionHeader(text, Modifier.padding(top = Spacing.xl))
 }
 
 @Composable

@@ -73,39 +73,87 @@ import androidx.compose.ui.unit.dp
 import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.data.Achievement
 import com.group6.flashlearn.ui.components.DeckAvatar
-import com.group6.flashlearn.ui.components.FLCard
+import com.group6.flashlearn.ui.components.GlassCard
 import com.group6.flashlearn.ui.components.FLLinearProgress
 import com.group6.flashlearn.ui.components.ProgressRing
 import com.group6.flashlearn.ui.components.SectionHeader
+import com.group6.flashlearn.ui.components.LocalBottomBarClearance
+import com.group6.flashlearn.ui.components.ScreenTitle
 import com.group6.flashlearn.ui.components.StatTile
 import com.group6.flashlearn.ui.theme.CellShape
 import com.group6.flashlearn.ui.theme.FlashTheme
 import com.group6.flashlearn.ui.theme.Sizes
 import com.group6.flashlearn.ui.theme.Spacing
 import kotlinx.coroutines.launch
+import com.group6.flashlearn.ui.preview.PreviewTheme
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.tooling.preview.Preview
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
+// ---------- State ----------
+
+data class RetentionUi(val id: Long, val name: String, val color: Long, val mastery: Float)
+
+data class ProgressUiState(
+    val streak: Int = 0,
+    val reviewedToday: Int = 0,
+    val dailyGoal: Int = 20,
+    val totalReviews: Int = 0,
+    /** One value per day, oldest first; negative = no reviews that day. */
+    val accuracy: List<Float> = emptyList(),
+    /** Epoch day of today. */
+    val today: Int = 0,
+    /** Cards reviewed per epoch day. */
+    val dayCounts: Map<Int, Int> = emptyMap(),
+    val retention: List<RetentionUi> = emptyList(),
+)
+
+// ---------- Route ----------
+
+@Composable
+fun ProgressRoute(vm: FlashViewModel) {
+    ProgressScreen(
+        ProgressUiState(
+            streak = vm.streak(),
+            reviewedToday = vm.reviewedToday(),
+            dailyGoal = vm.dailyGoal,
+            totalReviews = vm.totalReviewed(),
+            accuracy = vm.accuracyLast(14),
+            today = vm.today,
+            dayCounts = vm.logs.mapValues { it.value.reviewed },
+            retention = vm.decks.map { RetentionUi(it.id, it.name, it.color, vm.mastery(it.id)) },
+        ),
+    )
+}
+
+// ---------- Screen ----------
+
 /** Progress tab: stats, daily goal, accuracy, activity heatmap and retention. Level and badges are on the Profile screen. */
 @Composable
-fun ProgressScreen(vm: FlashViewModel) {
-    val streak = vm.streak()
-    val today = vm.reviewedToday()
-    val goal = vm.dailyGoal
+fun ProgressScreen(state: ProgressUiState) {
+    val streak = state.streak
+    val today = state.reviewedToday
+    val goal = state.dailyGoal
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg, bottom = Spacing.xl),
+        contentPadding = PaddingValues(
+            start = Spacing.screen,
+            end = Spacing.screen,
+            top = Spacing.lg,
+            bottom = LocalBottomBarClearance.current,
+        ),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
         item {
-            Text(
-                "Progress",
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.statusBarsPadding().semantics { heading() },
+            ScreenTitle(
+                title = "Progress",
+                subtitle = if (state.totalReviews == 0) "No reviews yet. Study a deck to see your stats."
+                else "How your studying is going",
             )
         }
 
@@ -121,14 +169,18 @@ fun ProgressScreen(vm: FlashViewModel) {
                     iconTint = if (FlashTheme.isDark) FlashTheme.colors.accent else FlashTheme.colors.onAccentContainer,
                 )
                 StatTile("$today/$goal", "Today", Modifier.weight(1f))
-                StatTile(NumberFormat.getIntegerInstance().format(vm.totalReviewed()), "Total reviews", Modifier.weight(1f))
+                StatTile(NumberFormat.getIntegerInstance().format(state.totalReviews), "Total reviews", Modifier.weight(1f))
             }
         }
 
+        item { SectionHeader("Today", Modifier.padding(top = Spacing.lg)) }
         item { DailyGoalCard(today, goal) }
-        item { AccuracyCard(vm.accuracyLast(14)) }
-        item { HeatmapCard(vm) }
-        item { RetentionCard(vm) }
+        item { SectionHeader("Accuracy", Modifier.padding(top = Spacing.lg)) }
+        item { AccuracyCard(state.accuracy) }
+        item { SectionHeader("Activity", Modifier.padding(top = Spacing.lg)) }
+        item { HeatmapCard(state.today, state.dayCounts) }
+        item { SectionHeader("Retention", Modifier.padding(top = Spacing.lg), count = state.retention.size) }
+        item { RetentionCard(state.retention) }
     }
 }
 
@@ -138,7 +190,7 @@ fun ProgressScreen(vm: FlashViewModel) {
 private fun DailyGoalCard(today: Int, goal: Int) {
     val progress = if (goal == 0) 0f else today.toFloat() / goal
     val left = (goal - today).coerceAtLeast(0)
-    FLCard(Modifier.fillMaxWidth()) {
+    GlassCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProgressRing(progress = progress) {
                 // Fixed size so it always fits inside the ring; the same value is spelled out next to it.
@@ -172,7 +224,7 @@ private fun DailyGoalCard(today: Int, goal: Int) {
 
 @Composable
 private fun AccuracyCard(values: List<Float>) {
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = FlashTheme.colors.link
     val grid = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val points = values.mapIndexedNotNull { i, v -> if (v < 0f) null else i to v }
@@ -180,8 +232,8 @@ private fun AccuracyCard(values: List<Float>) {
     val studied = points.size
     val avg = if (points.isEmpty()) 0 else (points.sumOf { it.second.toDouble() } / points.size * 100).toInt()
 
-    FLCard(Modifier.fillMaxWidth()) {
-        Text("Accuracy · last 14 days", style = MaterialTheme.typography.titleMedium)
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text("Last 14 days", style = MaterialTheme.typography.titleMedium)
         Text(
             if (studied == 0) "No reviews yet" else "Average $avg% over $studied study days",
             style = MaterialTheme.typography.bodyMedium,
@@ -264,16 +316,16 @@ private const val WEEKS = 12
 private const val DAY_MS = 86_400_000L
 
 @Composable
-private fun HeatmapCard(vm: FlashViewModel) {
+private fun HeatmapCard(todayDay: Int, dayCounts: Map<Int, Int>) {
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val empty = MaterialTheme.colorScheme.surfaceContainerHigh
-    val full = MaterialTheme.colorScheme.primary
+    val full = FlashTheme.colors.link
     val scale = remember(empty, full) { listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map { lerp(empty, full, it) } }
 
     // Columns are weeks starting Monday; the last column holds today.
-    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = vm.today * DAY_MS }
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = todayDay * DAY_MS }
     val dow = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Monday = 0
-    val startDay = vm.today - dow - (WEEKS - 1) * 7
+    val startDay = todayDay - dow - (WEEKS - 1) * 7
     val monthFmt = remember { SimpleDateFormat("MMM", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") } }
     val dayFmt = remember { SimpleDateFormat("MMM d", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") } }
     var selected by remember { mutableStateOf<Int?>(null) }
@@ -286,12 +338,12 @@ private fun HeatmapCard(vm: FlashViewModel) {
         else -> 4
     }
 
-    FLCard(Modifier.fillMaxWidth()) {
-        Text("Activity · last 12 weeks", style = MaterialTheme.typography.titleMedium)
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text("Last 12 weeks", style = MaterialTheme.typography.titleMedium)
         val sel = selected
         Text(
             if (sel == null) "Tap a day for details"
-            else "${vm.logs[sel]?.reviewed ?: 0} cards · ${dayFmt.format(sel * DAY_MS)}",
+            else "${dayCounts[sel] ?: 0} cards · ${dayFmt.format(sel * DAY_MS)}",
             style = MaterialTheme.typography.bodyMedium,
             color = labelColor,
         )
@@ -332,8 +384,8 @@ private fun HeatmapCard(vm: FlashViewModel) {
                         }
                         for (w in 0 until WEEKS) {
                             val day = startDay + w * 7 + d
-                            val future = day > vm.today
-                            val count = vm.logs[day]?.reviewed ?: 0
+                            val future = day > todayDay
+                            val count = dayCounts[day] ?: 0
                             Box(
                                 Modifier
                                     .size(cell)
@@ -377,12 +429,12 @@ private fun HeatmapCard(vm: FlashViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RetentionCard(vm: FlashViewModel) {
+private fun RetentionCard(decks: List<RetentionUi>) {
     val tooltip = rememberTooltipState(isPersistent = true)
     val scope = rememberCoroutineScope()
-    FLCard(Modifier.fillMaxWidth()) {
+    GlassCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Retention by deck", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text("Mastered cards per deck", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                 tooltip = { PlainTooltip { Text("Mastered = next review is a week or more away") } },
@@ -393,12 +445,12 @@ private fun RetentionCard(vm: FlashViewModel) {
                 }
             }
         }
-        if (vm.decks.isEmpty()) {
-            Text("Create a deck to see retention.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (decks.isEmpty()) {
+            Text("No decks yet. Create one to see how much you remember.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        vm.decks.forEach { deck ->
+        decks.forEach { deck ->
             val tone = FlashTheme.deckTone(deck.color, deck.id)
-            val m = vm.mastery(deck.id)
+            val m = deck.mastery
             Row(
                 Modifier.fillMaxWidth().padding(vertical = Spacing.sm).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
@@ -411,9 +463,44 @@ private fun RetentionCard(vm: FlashViewModel) {
                         Text("${(m * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
                     }
                     Spacer(Modifier.height(Spacing.xs))
-                    FLLinearProgress(m, height = Sizes.progressRetention, color = tone.color)
+                    FLLinearProgress(m, height = Sizes.progressRetention, color = tone.color, description = "${deck.name}, ${(m * 100).toInt()}% mastered")
                 }
             }
         }
     }
+}
+
+// ---------- Previews ----------
+
+private val previewProgress = ProgressUiState(
+    streak = 11,
+    reviewedToday = 9,
+    dailyGoal = 20,
+    totalReviews = 1257,
+    accuracy = listOf(0.8f, 0.85f, -1f, 0.9f, 0.7f, 0.75f, -1f, 0.82f, 0.88f, 0.6f, 0.9f, 0.95f, 0.7f, 0.65f),
+    today = 20_427,
+    dayCounts = (20_340..20_427).associateWith { (it * 7) % 40 },
+    retention = listOf(
+        RetentionUi(1, "Android Basics", 0xFF3B47D6, 0.5f),
+        RetentionUi(2, "Data Structures", 0xFF1F8A5B, 0.33f),
+        RetentionUi(3, "Cell Biology", 0xFFC2412D, 0.2f),
+    ),
+)
+
+@PreviewLightDark
+@Composable
+private fun ProgressPreview() {
+    PreviewTheme { ProgressScreen(previewProgress) }
+}
+
+@Preview(name = "Progress 200%", fontScale = 2f)
+@Composable
+private fun ProgressLargeFontPreview() {
+    PreviewTheme { ProgressScreen(previewProgress) }
+}
+
+@Preview(name = "Progress, empty")
+@Composable
+private fun ProgressEmptyPreview() {
+    PreviewTheme { ProgressScreen(ProgressUiState(today = 20_427)) }
 }

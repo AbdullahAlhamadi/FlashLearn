@@ -51,6 +51,7 @@ object PreviewData {
     fun home(profile: UserProfile, hour: Int, due: Int = 12, reviewed: Int = 9) = HomeUiState(
         profile = profile,
         hour = hour,
+        dateText = "Saturday, 5 December",
         level = 3,
         streak = 11,
         dueCount = due,
