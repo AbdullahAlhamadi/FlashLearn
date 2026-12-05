@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Windows scripts need CRLF; the Unix script and the wrapper jar must not be changed
+*.bat text eol=crlf
+gradlew text eol=lf
+*.jar binary
