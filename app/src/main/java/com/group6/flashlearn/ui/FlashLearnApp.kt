@@ -29,6 +29,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import com.group6.flashlearn.IncomingAction
+import com.group6.flashlearn.data.DeckText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -60,11 +66,40 @@ private val tabs = listOf(
 )
 
 @Composable
-fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
+fun FlashLearnApp(
+    vm: FlashViewModel = viewModel(),
+    incoming: IncomingAction? = null,
+    onIncomingHandled: () -> Unit = {},
+) {
     val profileVm: ProfileViewModel = viewModel()
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // A deck that arrived from another app, waiting for the user to confirm the import.
+    var pendingImport by remember { mutableStateOf<Pair<String, DeckText.Parsed>?>(null) }
+
+    LaunchedEffect(incoming) {
+        when (incoming) {
+            null -> return@LaunchedEffect
+            IncomingAction.StartReview -> {
+                if (vm.dueCards().isNotEmpty()) {
+                    nav.navigate("study/-1") { popUpTo("home"); launchSingleTop = true }
+                } else {
+                    snackbar.showSnackbar("All caught up. No cards are due right now.")
+                }
+            }
+            is IncomingAction.ImportDeck -> {
+                val text = incoming.text
+                val parsed = text?.let(DeckText::parse)
+                when {
+                    text == null -> snackbar.showSnackbar("Couldn't open that file.")
+                    parsed == null -> snackbar.showSnackbar("That isn't a FlashLearn deck.")
+                    else -> pendingImport = text to parsed
+                }
+            }
+        }
+        onIncomingHandled()
+    }
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
 
@@ -170,6 +205,25 @@ fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+            )
+        }
+        pendingImport?.let { (text, parsed) ->
+            val count = parsed.cards.size
+            AlertDialog(
+                onDismissRequest = { pendingImport = null },
+                title = { Text("Import deck?") },
+                text = { Text("\u201C${parsed.name}\u201D with $count ${if (count == 1) "card" else "cards"} will be added to your decks.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingImport = null
+                        val id = vm.importDeck(text)
+                        if (id != null) {
+                            nav.navigate("deck/$id") { popUpTo("home") }
+                            scope.launch { snackbar.showSnackbar("Imported \u201C${parsed.name}\u201D") }
+                        }
+                    }) { Text("Import") }
+                },
+                dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
             )
         }
         SnackbarHost(

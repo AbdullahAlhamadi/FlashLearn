@@ -1,6 +1,7 @@
 package com.group6.flashlearn.ui.screens
 
 import com.group6.flashlearn.ui.theme.FlashTheme
+import android.content.ComponentName
 import android.content.Intent
 import android.content.ContentValues
 import android.content.Context
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.group6.flashlearn.FlashViewModel
+import com.group6.flashlearn.MainActivity
 import com.group6.flashlearn.ui.components.GlassIconButton
 import com.group6.flashlearn.ui.components.glassDialog
 import com.group6.flashlearn.ui.components.EmptyState
@@ -210,7 +212,14 @@ fun DeckScreen(
                                     putExtra(Intent.EXTRA_SUBJECT, "FlashLearn deck: ${deck.name}")
                                     putExtra(Intent.EXTRA_TEXT, vm.exportText(deckId))
                                 }
-                                context.startActivity(Intent.createChooser(send, "Share deck"))
+                                val chooser = Intent.createChooser(send, "Share deck").apply {
+                                    // FlashLearn accepts shared decks itself; don't offer it as a target here.
+                                    putExtra(
+                                        Intent.EXTRA_EXCLUDE_COMPONENTS,
+                                        arrayOf(ComponentName(context, MainActivity::class.java)),
+                                    )
+                                }
+                                context.startActivity(chooser)
                             }
                             MenuItem("Save as file", Icons.Outlined.SaveAlt) {
                                 menuOpen = false

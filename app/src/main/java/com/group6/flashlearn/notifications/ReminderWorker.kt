@@ -11,6 +11,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.group6.flashlearn.IncomingIntent
 import com.group6.flashlearn.MainActivity
 import com.group6.flashlearn.R
 
@@ -25,11 +26,15 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             return Result.success()
         }
 
+        // Explicit intent: tapping the reminder opens MainActivity straight into today's review.
+        val openReview = Intent(applicationContext, MainActivity::class.java)
+            .putExtra(IncomingIntent.EXTRA_START_REVIEW, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val openApp = PendingIntent.getActivity(
             applicationContext,
             0,
-            Intent(applicationContext, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE,
+            openReview,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
