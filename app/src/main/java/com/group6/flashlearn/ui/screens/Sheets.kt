@@ -244,7 +244,7 @@ fun ImportSheet(onDismiss: () -> Unit, onImport: (String) -> Boolean) {
 }
 
 @Composable
-private fun ImportOption(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
+internal fun ImportOption(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,

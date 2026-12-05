@@ -2,6 +2,14 @@ package com.group6.flashlearn.ui.screens
 
 import com.group6.flashlearn.ui.theme.FlashTheme
 import android.content.Intent
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FolderOpen
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -128,6 +136,8 @@ fun DeckScreen(
     var editingDeck by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var saveOptions by remember { mutableStateOf(false) }
+    val fileName = deck.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "deck" } + ".txt"
     val selected = remember { mutableStateListOf<Long>() }
     val selecting = selected.isNotEmpty()
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -156,6 +166,16 @@ fun DeckScreen(
                 context.contentResolver.openOutputStream(uri)!!.use { it.write(vm.exportText(deckId).toByteArray()) }
             }.isSuccess
             scope.launch { snackbar.showSnackbar(if (saved) "Deck saved" else "Couldn't save the file. Try again.") }
+        }
+    }
+
+    fun saveToDownloads() {
+        val text = vm.exportText(deckId)
+        scope.launch {
+            val savedAs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                withContext(Dispatchers.IO) { runCatching { saveTextToDownloads(context, fileName, text) }.getOrNull() }
+            } else null
+            snackbar.showSnackbar(if (savedAs != null) "Saved to Downloads as $savedAs" else "Couldn't save the file. Try again.")
         }
     }
 
@@ -194,7 +214,9 @@ fun DeckScreen(
                             }
                             MenuItem("Save as file", Icons.Outlined.SaveAlt) {
                                 menuOpen = false
-                                saveFile.launch(deck.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "deck" } + ".txt")
+                                // Android 10+ can save straight to Downloads without a permission, so offer
+                                // that first with a clear Cancel. Older versions go to the system save screen.
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) saveOptions = true else saveFile.launch(fileName)
                             }
                             MenuItem("Show QR code", Icons.Outlined.QrCode2) { menuOpen = false; showQr = true }
                             MenuItem("Delete deck", Icons.Outlined.Delete, danger = true) { menuOpen = false; confirmDelete = true }
@@ -353,6 +375,33 @@ fun DeckScreen(
         )
     }
 
+    if (saveOptions) {
+        AlertDialog(
+            modifier = Modifier.glassDialog(),
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.surface,
+            onDismissRequest = { saveOptions = false },
+            tonalElevation = 0.dp,
+            title = { Text("Save as file", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(fileName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ImportOption(Icons.Outlined.Download, "Save to Downloads", "Save it straight to your Downloads folder") {
+                        saveOptions = false
+                        saveToDownloads()
+                    }
+                    ImportOption(Icons.Outlined.FolderOpen, "Choose location…", "Pick a folder and file name") {
+                        saveOptions = false
+                        saveFile.launch(fileName)
+                    }
+                }
+            },
+            confirmButton = {
+                FLButton("Cancel", onClick = { saveOptions = false }, style = FLButtonStyle.Text, primary = false)
+            },
+        )
+    }
+
     if (showQr) {
         QrDialog(text = vm.exportText(deckId), onDismiss = { showQr = false })
     }
@@ -496,4 +545,31 @@ private fun QrDialog(text: String, onDismiss: () -> Unit) {
         },
         confirmButton = { FLButton("Done", onClick = onDismiss, style = FLButtonStyle.Text, primary = false) },
     )
+}
+
+/**
+ * Writes [text] to a new file in the public Downloads folder (Android 10+, no permission needed)
+ * and returns the name it was saved under. If a file with that name exists the system adds " (1)".
+ */
+@RequiresApi(Build.VERSION_CODES.Q)
+private fun saveTextToDownloads(context: Context, fileName: String, text: String): String {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        put(MediaStore.Downloads.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Couldn't create the file")
+    try {
+        resolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
+    resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) return it.getString(0)
+    }
+    return fileName
 }
