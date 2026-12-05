@@ -18,7 +18,9 @@ fun FlashLearnTheme(darkTheme: Boolean = false, content: @Composable () -> Unit)
     val context = LocalContext.current
     // "Remove animations" in system settings sets the animator scale to 0.
     val reducedMotion = remember {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false) // e.g. in Android Studio previews
     }
     CompositionLocalProvider(
         LocalExtendedColors provides if (darkTheme) DarkExtended else LightExtended,

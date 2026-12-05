@@ -89,13 +89,12 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-/** Progress tab: stats, daily goal, accuracy, activity heatmap, retention, level and badges. */
+/** Progress tab: stats, daily goal, accuracy, activity heatmap and retention. Level and badges are on the Profile screen. */
 @Composable
 fun ProgressScreen(vm: FlashViewModel) {
     val streak = vm.streak()
     val today = vm.reviewedToday()
     val goal = vm.dailyGoal
-    val achievements = vm.achievements()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -130,22 +129,6 @@ fun ProgressScreen(vm: FlashViewModel) {
         item { AccuracyCard(vm.accuracyLast(14)) }
         item { HeatmapCard(vm) }
         item { RetentionCard(vm) }
-        item { LevelCard(vm.level, vm.xpIntoLevel) }
-
-        item {
-            SectionHeader("Badges · ${achievements.count { it.unlocked }} of ${achievements.size}")
-        }
-        items(achievements.chunked(2)) { pair ->
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                pair.forEach { a ->
-                    BadgeTile(a, badgeIcon(a.title), Modifier.weight(1f).fillMaxHeight())
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
     }
 }
 
@@ -432,96 +415,5 @@ private fun RetentionCard(vm: FlashViewModel) {
                 }
             }
         }
-    }
-}
-
-// ---------- Level ----------
-
-@Composable
-private fun LevelCard(level: Int, xpInto: Int) {
-    val per = FlashViewModel.XP_PER_LEVEL
-    FLCard(
-        Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("$level", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
-            }
-            Spacer(Modifier.width(Spacing.lg))
-            Column(Modifier.weight(1f)) {
-                Text("Level $level", style = MaterialTheme.typography.titleMedium)
-                Text("$xpInto / $per XP · ${per - xpInto} to level ${level + 1}", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(Spacing.sm))
-                FLLinearProgress(
-                    xpInto.toFloat() / per,
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surface,
-                    description = "$xpInto of $per XP",
-                )
-            }
-        }
-    }
-}
-
-// ---------- Badges ----------
-
-private fun badgeIcon(title: String): ImageVector = when (title) {
-    "First Steps" -> Icons.Rounded.Flag
-    "On Fire" -> Icons.Rounded.LocalFireDepartment
-    "Unstoppable" -> Icons.Rounded.Bolt
-    "Goal Getter" -> Icons.Rounded.Star
-    "Quiz Whiz" -> Icons.Rounded.EmojiEvents
-    "Deck Builder" -> Icons.Rounded.Style
-    "Centurion" -> Icons.Rounded.AutoStories
-    "Scholar" -> Icons.Rounded.School
-    else -> Icons.Rounded.WorkspacePremium
-}
-
-@Composable
-private fun BadgeTile(a: Achievement, icon: ImageVector, modifier: Modifier) {
-    val unlocked = a.unlocked
-    FLCard(
-        modifier = modifier
-            .semantics(mergeDescendants = true) {
-                contentDescription = if (unlocked) "${a.title}, unlocked. ${a.description}"
-                else "${a.title}, locked. ${a.description}. ${a.progress}"
-            },
-        shape = MaterialTheme.shapes.medium,
-        color = if (unlocked) FlashTheme.colors.accentContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (unlocked) FlashTheme.colors.onAccentContainer else MaterialTheme.colorScheme.onSurface,
-        padding = PaddingValues(Spacing.md),
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .alpha(if (unlocked) 1f else 0.6f)
-                .clip(CircleShape)
-                .background(if (unlocked) FlashTheme.colors.accent else MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                if (unlocked) icon else Icons.Rounded.Lock,
-                contentDescription = null,
-                tint = if (unlocked) FlashTheme.colors.onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.height(Spacing.sm))
-        Text(
-            a.title,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (unlocked) FlashTheme.colors.onAccentContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            if (unlocked) a.description else a.progress.ifEmpty { a.description },
-            style = MaterialTheme.typography.labelMedium,
-            color = if (unlocked) FlashTheme.colors.onAccentContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Start,
-        )
     }
 }

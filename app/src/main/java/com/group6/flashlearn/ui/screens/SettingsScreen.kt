@@ -24,6 +24,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LightMode
@@ -57,27 +58,59 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.flashlearn.FlashViewModel
 import com.group6.flashlearn.R
 import com.group6.flashlearn.data.ThemeMode
+import com.group6.flashlearn.profile.ProfileViewModel
+import com.group6.flashlearn.profile.UserProfile
 import com.group6.flashlearn.settings.AppPrefs
 import com.group6.flashlearn.ui.components.FLButton
 import com.group6.flashlearn.ui.components.FLButtonStyle
 import com.group6.flashlearn.ui.components.FLCard
 import com.group6.flashlearn.ui.components.FLDivider
+import com.group6.flashlearn.ui.components.ProfileAvatar
+import com.group6.flashlearn.ui.preview.PreviewData
+import com.group6.flashlearn.ui.preview.PreviewTheme
 import com.group6.flashlearn.ui.theme.Spacing
 import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
+// ---------- State ----------
+
+data class SettingsUiState(
+    val profile: UserProfile = UserProfile(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dailyGoal: Int = 20,
+    val timedQuizzes: Boolean = false,
+    val reminderOn: Boolean = true,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0,
+    /** Already formatted for the device locale, e.g. "8:00 PM". */
+    val reminderTimeText: String = "8:00 PM",
+    val is24Hour: Boolean = false,
+)
+
+sealed interface SettingsEvent {
+    data object OpenPersonalInfo : SettingsEvent
+    data class SetTheme(val mode: ThemeMode) : SettingsEvent
+    data class SetDailyGoal(val goal: Int) : SettingsEvent
+    data class SetTimedQuizzes(val on: Boolean) : SettingsEvent
+    data class SetReminder(val on: Boolean) : SettingsEvent
+    data class SetReminderTime(val hour: Int, val minute: Int) : SettingsEvent
+}
+
+// ---------- Route (stateful) ----------
+
 @Composable
-fun SettingsScreen(vm: FlashViewModel) {
+fun SettingsRoute(vm: FlashViewModel, profileVm: ProfileViewModel, onOpenPersonalInfo: () -> Unit) {
     val context = LocalContext.current
+    val profile by profileVm.profile.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* if denied, the reminder is still scheduled but silently won't show */ }
-    var showGoal by remember { mutableStateOf(false) }
-    var showTime by remember { mutableStateOf(false) }
     val timeText = remember(vm.reminderHour, vm.reminderMinute) {
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, vm.reminderHour)
@@ -85,6 +118,43 @@ fun SettingsScreen(vm: FlashViewModel) {
         }
         DateFormat.getTimeFormat(context).format(cal.time)
     }
+
+    val state = SettingsUiState(
+        profile = profile ?: UserProfile(),
+        themeMode = vm.themeMode,
+        dailyGoal = vm.dailyGoal,
+        timedQuizzes = vm.timedQuizzes,
+        reminderOn = vm.reminderOn,
+        reminderHour = vm.reminderHour,
+        reminderMinute = vm.reminderMinute,
+        reminderTimeText = timeText,
+        is24Hour = DateFormat.is24HourFormat(context),
+    )
+
+    SettingsScreen(state) { event ->
+        when (event) {
+            SettingsEvent.OpenPersonalInfo -> onOpenPersonalInfo()
+            is SettingsEvent.SetTheme -> vm.themeMode = event.mode
+            is SettingsEvent.SetDailyGoal -> vm.dailyGoal = event.goal
+            is SettingsEvent.SetTimedQuizzes -> vm.timedQuizzes = event.on
+            is SettingsEvent.SetReminder -> {
+                vm.reminderOn = event.on
+                if (event.on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            is SettingsEvent.SetReminderTime -> vm.setReminderTime(event.hour, event.minute)
+        }
+    }
+}
+
+// ---------- Screen (stateless) ----------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(state: SettingsUiState, onEvent: (SettingsEvent) -> Unit) {
+    var showGoal by remember { mutableStateOf(false) }
+    var showTime by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -97,6 +167,41 @@ fun SettingsScreen(vm: FlashViewModel) {
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.statusBarsPadding().semantics { heading() },
             )
+        }
+
+        item { SettingsHeader("Personal info") }
+        item {
+            FLCard(Modifier.fillMaxWidth(), padding = PaddingValues(vertical = Spacing.xs)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable(onClickLabel = "Edit personal info") { onEvent(SettingsEvent.OpenPersonalInfo) }
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProfileAvatar(state.profile.name, size = 40.dp)
+                    Spacer(Modifier.width(Spacing.lg))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (state.profile.hasName) state.profile.name else "Add your name",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (state.profile.hasName) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "Name, age, gender",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
 
         item { SettingsHeader("Appearance") }
@@ -113,12 +218,12 @@ fun SettingsScreen(vm: FlashViewModel) {
                         icon = icon,
                         title = mode.label,
                         modifier = Modifier.selectable(
-                            selected = vm.themeMode == mode,
+                            selected = state.themeMode == mode,
                             role = Role.RadioButton,
-                            onClick = { vm.themeMode = mode },
+                            onClick = { onEvent(SettingsEvent.SetTheme(mode)) },
                         ),
                     ) {
-                        RadioButton(selected = vm.themeMode == mode, onClick = null)
+                        RadioButton(selected = state.themeMode == mode, onClick = null)
                     }
                 }
             }
@@ -130,7 +235,7 @@ fun SettingsScreen(vm: FlashViewModel) {
                 SettingsRow(
                     icon = Icons.Outlined.Flag,
                     title = "Daily goal",
-                    subtitle = "${vm.dailyGoal} cards a day",
+                    subtitle = "${state.dailyGoal} cards a day",
                     modifier = Modifier.clickable(onClickLabel = "Change daily goal") { showGoal = true },
                 )
                 FLDivider(Modifier.padding(start = 56.dp))
@@ -139,12 +244,12 @@ fun SettingsScreen(vm: FlashViewModel) {
                     title = "Timed quizzes",
                     subtitle = "Add a countdown to each question",
                     modifier = Modifier.toggleable(
-                        value = vm.timedQuizzes,
+                        value = state.timedQuizzes,
                         role = Role.Switch,
-                        onValueChange = { vm.timedQuizzes = it },
+                        onValueChange = { onEvent(SettingsEvent.SetTimedQuizzes(it)) },
                     ),
                 ) {
-                    Switch(checked = vm.timedQuizzes, onCheckedChange = null)
+                    Switch(checked = state.timedQuizzes, onCheckedChange = null)
                 }
             }
         }
@@ -155,28 +260,23 @@ fun SettingsScreen(vm: FlashViewModel) {
                 SettingsRow(
                     icon = Icons.Outlined.Notifications,
                     title = "Daily reminder",
-                    subtitle = if (vm.reminderOn) "On" else "Off",
+                    subtitle = if (state.reminderOn) "On" else "Off",
                     modifier = Modifier.toggleable(
-                        value = vm.reminderOn,
+                        value = state.reminderOn,
                         role = Role.Switch,
-                        onValueChange = { checked ->
-                            vm.reminderOn = checked
-                            if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        },
+                        onValueChange = { onEvent(SettingsEvent.SetReminder(it)) },
                     ),
                 ) {
-                    Switch(checked = vm.reminderOn, onCheckedChange = null)
+                    Switch(checked = state.reminderOn, onCheckedChange = null)
                 }
                 FLDivider(Modifier.padding(start = 56.dp))
                 SettingsRow(
                     icon = Icons.Outlined.Schedule,
                     title = "Reminder time",
-                    subtitle = timeText,
+                    subtitle = state.reminderTimeText,
                     modifier = Modifier
-                        .clickable(enabled = vm.reminderOn, onClickLabel = "Change reminder time") { showTime = true }
-                        .alpha(if (vm.reminderOn) 1f else 0.38f),
+                        .clickable(enabled = state.reminderOn, onClickLabel = "Change reminder time") { showTime = true }
+                        .alpha(if (state.reminderOn) 1f else 0.38f),
                 )
             }
         }
@@ -205,7 +305,7 @@ fun SettingsScreen(vm: FlashViewModel) {
     }
 
     if (showGoal) {
-        var choice by remember { mutableIntStateOf(vm.dailyGoal) }
+        var choice by remember { mutableIntStateOf(state.dailyGoal) }
         AlertDialog(
             onDismissRequest = { showGoal = false },
             title = { Text("Daily goal") },
@@ -228,7 +328,7 @@ fun SettingsScreen(vm: FlashViewModel) {
                 }
             },
             confirmButton = {
-                FLButton("Save", { vm.dailyGoal = choice; showGoal = false }, style = FLButtonStyle.Text, primary = false)
+                FLButton("Save", { onEvent(SettingsEvent.SetDailyGoal(choice)); showGoal = false }, style = FLButtonStyle.Text, primary = false)
             },
             dismissButton = {
                 FLButton("Cancel", { showGoal = false }, style = FLButtonStyle.Text, primary = false)
@@ -237,17 +337,17 @@ fun SettingsScreen(vm: FlashViewModel) {
     }
 
     if (showTime) {
-        val state = rememberTimePickerState(
-            initialHour = vm.reminderHour,
-            initialMinute = vm.reminderMinute,
-            is24Hour = DateFormat.is24HourFormat(context),
+        val timeState = rememberTimePickerState(
+            initialHour = state.reminderHour,
+            initialMinute = state.reminderMinute,
+            is24Hour = state.is24Hour,
         )
         AlertDialog(
             onDismissRequest = { showTime = false },
             title = { Text("Reminder time") },
             text = {
                 TimePicker(
-                    state = state,
+                    state = timeState,
                     colors = TimePickerDefaults.colors(
                         periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -256,7 +356,7 @@ fun SettingsScreen(vm: FlashViewModel) {
             },
             confirmButton = {
                 FLButton("Save", {
-                    vm.setReminderTime(state.hour, state.minute)
+                    onEvent(SettingsEvent.SetReminderTime(timeState.hour, timeState.minute))
                     showTime = false
                 }, style = FLButtonStyle.Text, primary = false)
             },
@@ -307,4 +407,24 @@ private fun SettingsRow(
             trailing()
         }
     }
+}
+
+// ---------- Previews ----------
+
+@PreviewLightDark
+@Composable
+private fun SettingsWithNamePreview() {
+    PreviewTheme { SettingsScreen(PreviewData.settings(PreviewData.profile), onEvent = {}) }
+}
+
+@PreviewLightDark
+@Composable
+private fun SettingsNoNamePreview() {
+    PreviewTheme { SettingsScreen(PreviewData.settings(PreviewData.emptyProfile), onEvent = {}) }
+}
+
+@Preview(name = "Settings 200% font", fontScale = 2f)
+@Composable
+private fun SettingsLargeFontPreview() {
+    PreviewTheme { SettingsScreen(PreviewData.settings(PreviewData.profile), onEvent = {}) }
 }

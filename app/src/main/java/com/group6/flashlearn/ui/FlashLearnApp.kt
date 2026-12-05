@@ -15,9 +15,14 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -29,12 +34,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.group6.flashlearn.FlashViewModel
+import com.group6.flashlearn.profile.ProfileViewModel
 import com.group6.flashlearn.ui.components.FLDivider
 import com.group6.flashlearn.ui.screens.DeckScreen
-import com.group6.flashlearn.ui.screens.HomeScreen
+import com.group6.flashlearn.ui.screens.HomeRoute
+import com.group6.flashlearn.ui.screens.PersonalInfoRoute
+import com.group6.flashlearn.ui.screens.ProfileRoute
 import com.group6.flashlearn.ui.screens.ProgressScreen
 import com.group6.flashlearn.ui.screens.QuizScreen
-import com.group6.flashlearn.ui.screens.SettingsScreen
+import com.group6.flashlearn.ui.screens.SettingsRoute
 import com.group6.flashlearn.ui.screens.StudyScreen
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -47,12 +55,17 @@ private val tabs = listOf(
 
 @Composable
 fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
+    val profileVm: ProfileViewModel = viewModel()
     val nav = rememberNavController()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        // Profile and Personal info are not tabs, so they get no bottom bar (see the tab check below).
         bottomBar = {
             if (tabs.any { it.route == route }) {
                 Column {
@@ -93,10 +106,13 @@ fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
     ) { padding ->
         NavHost(nav, startDestination = "home", modifier = Modifier.padding(padding)) {
             composable("home") {
-                HomeScreen(
+                HomeRoute(
                     vm = vm,
+                    profileVm = profileVm,
                     onOpenDeck = { nav.navigate("deck/$it") },
                     onStudyAll = { nav.navigate("study/-1") },
+                    onOpenProfile = { nav.navigate("profile") },
+                    onOpenPersonalInfo = { nav.navigate("personal_info") },
                 )
             }
             composable("deck/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
@@ -125,7 +141,27 @@ fun FlashLearnApp(vm: FlashViewModel = viewModel()) {
                 QuizScreen(vm = vm, deckId = id, onExit = { nav.popBackStack() })
             }
             composable("progress") { ProgressScreen(vm) }
-            composable("settings") { SettingsScreen(vm) }
+            composable("settings") {
+                SettingsRoute(vm, profileVm, onOpenPersonalInfo = { nav.navigate("personal_info") })
+            }
+            composable("profile") {
+                ProfileRoute(
+                    vm = vm,
+                    profileVm = profileVm,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate("personal_info") },
+                )
+            }
+            composable("personal_info") {
+                PersonalInfoRoute(
+                    profileVm = profileVm,
+                    onBack = { nav.popBackStack() },
+                    onSaved = {
+                        nav.popBackStack()
+                        scope.launch { snackbar.showSnackbar("Saved") }
+                    },
+                )
+            }
         }
     }
 }
